@@ -13,6 +13,16 @@
   <img src="https://img.shields.io/badge/watchOS-11%2B-17775B" alt="watchOS 11+">
 </p>
 
+<p align="center">
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases/latest/download/AIState-arm64.dmg"><strong>↓ 下载 Mac 客户端</strong></a> ·
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases/latest/download/AIState-arm64.dmg.sha256">SHA-256 校验</a> ·
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases">历史版本</a>
+  <br>
+  <sub>Apple 芯片 · macOS 13+ · 已签名并通过 Apple 公证</sub>
+</p>
+
+官方安装包连接 AIState 官方服务。使用自建中继时，请按下方指南从源码构建。
+
 **简体中文** · [English](README.en.md) · [English file guide](docs/files.en.md)
 
 [应用截图](#跨设备查看任务) · [快速开始](#快速开始) · [设备配对](#设备配对) · [隐私与安全](#隐私与安全) · [自建中继](#自建中继) · [开发与测试](#开发与测试) · [常见问题](#常见问题) · [许可证](#许可证)

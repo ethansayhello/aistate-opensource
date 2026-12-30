@@ -13,6 +13,16 @@
   <img src="https://img.shields.io/badge/watchOS-11%2B-17775B" alt="watchOS 11+">
 </p>
 
+<p align="center">
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases/latest/download/AIState-arm64.dmg"><strong>↓ Download for Mac</strong></a> ·
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases/latest/download/AIState-arm64.dmg.sha256">Verify SHA-256</a> ·
+  <a href="https://github.com/ethansayhello/aistate-opensource/releases">All releases</a>
+  <br>
+  <sub>Apple silicon · macOS 13+ · Signed and notarized</sub>
+</p>
+
+The official download connects to the AIState hosted service. To use your own relay, build from source.
+
 [简体中文](README.md) · **English** · [File guide](docs/files.en.md) · [Configuration](docs/configuration.en.md) · [Contributing](CONTRIBUTING.en.md) · [Security](SECURITY.en.md)
 
 **AIState** listens to local hooks from Codex, WorkBuddy and CodeBuddy. See which sessions are running, waiting for input or finished. Preview the latest request and final response. Return to the original tool to answer questions or approve operations. AIState has read-only access to task progress.

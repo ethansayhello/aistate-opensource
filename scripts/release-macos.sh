@@ -68,3 +68,13 @@ if [[ "$mode" == --release ]]; then
 fi
 mv "$dmg" "$out/$name"
 (cd "$out" && shasum -a 256 "$name" | tee "$name.sha256")
+
+# Keep versioned archives, and offer fixed names for GitHub's latest/download links.
+if [[ "$mode" == --release ]]; then
+    (
+        cd "$out"
+        cp "$name" AIState-arm64.dmg
+        shasum -a 256 AIState-arm64.dmg > AIState-arm64.dmg.sha256
+        shasum -a 256 -c AIState-arm64.dmg.sha256
+    )
+fi
