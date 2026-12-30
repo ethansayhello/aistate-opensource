@@ -1,0 +1,23 @@
+[Unit]
+Description=AIState staging relay
+After=network.target
+[Service]
+EnvironmentFile=/opt/aistate-test/current/certificates.env
+User=aistate-test
+EnvironmentFile=-/etc/aistate-test/admin.env
+WorkingDirectory=/opt/aistate-test/current
+Environment=AISTATE_STAGE=test PORT=18789 HOST=127.0.0.1 TRUST_PROXY=1 AISTATE_RELAY_DATA=/var/lib/aistate-test/relay.json AISTATE_CERT_STATUS=/var/lib/aistate-cert-status/status.json
+ExecStart=/opt/aistate-test/node relay.mjs
+Restart=on-failure
+RestartSec=4
+UMask=0077
+StateDirectory=aistate-test
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+InaccessiblePaths=-/var/lib/aistate -/etc/aistate -/opt/aistate -/etc/letsencrypt
+MemoryMax=384M
+[Install]
+WantedBy=multi-user.target

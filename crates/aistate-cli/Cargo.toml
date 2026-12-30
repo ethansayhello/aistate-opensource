@@ -1,0 +1,20 @@
+[package]
+name = "aistate-cli"
+description = "AIState 命令行：管理工具接入、查看状态（M0 实测与开发调试用）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "aistate"
+path = "src/main.rs"
+
+[dependencies]
+aistate-core.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tempfile.workspace = true

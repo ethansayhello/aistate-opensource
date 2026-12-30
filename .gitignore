@@ -1,0 +1,75 @@
+# 项目内的 Rust 工具链（scripts/dev-env.sh）
+/.toolchain/
+
+# 构建产物
+/target/
+/assets/app-store/
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.itmsp/
+/server/node_modules/
+
+# 本地临时文件
+.DS_Store
+*.aistate-tmp-*
+/aistate-test*.txt
+__pycache__/
+*.pyc
+xcuserdata/
+
+# 本地文档和签名配置
+/*.docx
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.json.admin
+*.json.admin.tmp
+admin-activation.txt
+
+# 本地备选图标，正式版本使用 aistate-logo-robot.png
+/assets/branding/aistate-logo.png
+/assets/branding/aistate-logo-bug.png
+/assets/branding/aistate-logo-devices.png
+/assets/branding/aistate-logo-flow.png
+/assets/branding/aistate-logo-otter.png
+/assets/branding/aistate-logo-terminal.png
+
+# Private administrator feedback store
+*.admin.feedback
+*.admin.feedback.tmp
+
+# Private usage aggregates
+*.usage
+*.usage.tmp
+
+# Local credentials, provisioning, relay state and database backups
+/cer/
+/key/
+/secrets/
+*.key
+*.pfx
+*.jks
+*.keystore
+*.provisionprofile
+*.keychain-db
+*.admin
+*.admin.tmp
+*.admin.*
+*.env
+*.sqlite*
+*.db
+*.db-*
+relay.json
+relay.json.*
+credentials.json
+activation
+.npmrc
+.netrc
+id_rsa
+id_ed25519

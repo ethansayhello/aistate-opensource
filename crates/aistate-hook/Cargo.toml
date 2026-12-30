@@ -1,0 +1,16 @@
+[package]
+name = "aistate-hook"
+description = "AIState 采集程序：由 AI 工具的 Hook 调用，记录事件后立即返回"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aistate-core.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true

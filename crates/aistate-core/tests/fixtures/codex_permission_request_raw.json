@@ -1,0 +1,15 @@
+{
+  "session_id": "demo-session-01",
+  "turn_id": "demo-turn-01",
+  "transcript_path": "/Users/demo/.codex/sessions/2024/01/01/rollout-demo.jsonl",
+  "cwd": "/Users/demo/code/aistate",
+  "hook_event_name": "PermissionRequest",
+  "model": "demo-model",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "curl -L -s https://example.org",
+    "description": "是否允许使用网络访问示例网站以获取页面标题？",
+    "sandbox_permissions": "require_escalated"
+  }
+}

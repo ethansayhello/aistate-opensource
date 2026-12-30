@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIState · 管理中心</title><link rel="icon" href="./robot.png"><link rel="stylesheet" href="./style.css"><script defer src="./app.js"></script></head>
+<body>
+<section id="gate" hidden>
+<form id="signin">
+<img src="./robot.png" alt="" width="82"><h1>AIState 管理中心</h1><p id="hint">登录查看服务与设备状态</p>
+<label>用户名<input name="username" autocomplete="username" required></label>
+<label>密码<input type="password" name="password" autocomplete="current-password" required maxlength="256"></label>
+<fieldset id="setup" disabled hidden>
+<label>一次性激活码<input name="code" autocomplete="off" required></label>
+<label>设置新密码<input name="next" type="password" autocomplete="new-password" placeholder="至少 12 位" minlength="12" maxlength="256" required></label>
+<label>确认新密码<input name="confirm" type="password" autocomplete="new-password" required></label>
+</fieldset>
+<label class="check"><input type="checkbox" name="remember">记住登录状态 30 天</label>
+<p role="alert"></p><button class="primary">登录</button>
+</form></section>
+<div id="desk" hidden>
+<aside><div class="brand"><img src="./robot.png" width="48" alt="">AIState</div>
+<nav><button data-icon="grid">运行概览</button><button data-icon="terminal">工具状态</button><button data-icon="phone">绑定设备</button><button data-icon="log">事件日志</button><button data-icon="feedback">产品反馈</button><button data-icon="pulse">用户统计</button></nav>
+<div class="account"><b id="accountName"></b><small>管理员</small><button id="change">修改密码</button><button id="exit">退出登录</button></div></aside>
+<main><header><h1></h1><div><small id="stamp"></small><button id="refresh" data-icon="refresh">刷新</button></div></header>
+<p id="notice" role="alert"></p><div id="section"></div></main>
+</div>
+<dialog><form id="password"><h2>修改密码</h2><p>保存后其他设备将退出管理端。</p>
+<input hidden name="username" autocomplete="username">
+<label>当前密码<input name="password" type="password" autocomplete="current-password" required></label>
+<label>新密码<input name="next" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="至少 12 位" required></label>
+<label>确认新密码<input name="confirm" type="password" autocomplete="new-password" required></label>
+<p role="alert"></p><button type="button" id="cancel">取消</button> <button class="primary">保存密码</button></form></dialog>
+<noscript>请启用 JavaScript 后使用管理中心。</noscript></body></html>

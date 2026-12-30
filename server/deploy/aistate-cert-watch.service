@@ -1,0 +1,14 @@
+[Unit]
+Description=Monitor served TLS certificates and renewal jobs
+[Service]
+EnvironmentFile=/opt/aistate-test/current/certificates.env
+Type=oneshot
+User=aistate-cert
+StateDirectory=aistate-cert-status
+WorkingDirectory=/opt/aistate-test/current
+ExecStart=/opt/aistate-test/node certificates.mjs /var/lib/aistate-cert-status/status.json
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+InaccessiblePaths=-/etc/aistate -/etc/letsencrypt -/var/lib/aistate
