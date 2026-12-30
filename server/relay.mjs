@@ -10,6 +10,7 @@ import { createUsage } from "./usage.mjs";
 import { createAdmin } from "./admin.mjs";
 import { createAPNs } from "./apns.mjs";
 
+const TOKEN_GRACE = 2 * 60_000;
 const PAIR_TTL = 5 * 60_000;
 const MESSAGE_TTL = 24 * 60 * 60_000;
 const REUSE_WINDOW = 5 * 60_000;
@@ -190,6 +191,16 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
         listeners.get(phone)?.();
         sendFrame(phone);
     }
+    // Anchor the grace period to pairing, never to the next incoming task.
+    function canQueue(pairId, device, tokenKey, time) {
+        const pair = state.pairs[pairId];
+        const recipient = state.devices[device];
+        if (!recipient || pair?.phone !== device) return false;
+        if (recipient.push?.[tokenKey]) return true;
+        return (tokenKey === "alert" || tokenKey === "start") &&
+            Number.isFinite(pair.pairedAt) && time < pair.pairedAt + TOKEN_GRACE;
+    }
+
     function cleanup() {
         const time = now();
         let changed = false;
@@ -227,7 +238,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
             }
         }
         for (const [key, value] of Object.entries(state.deliveries)) {
-            if (value.expires < time || !state.pairs[value.pair]) {
+            if (value.expires <= time || !canQueue(value.pair, value.device, value.tokenKey, time)) {
                 delete state.deliveries[key]; changed = true;
             }
         }
@@ -235,7 +246,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
     }
 
     function queuePush(pairId, device, tokenKey, type, priority, collapse, payload, options = {}) {
-        if (!apns) return;
+        if (!apns || !canQueue(pairId, device, tokenKey, now())) return;
         const key = digest(`${device}:${collapse}`).slice(0, 48);
         state.deliveries[key] = {
             pair: pairId, device, tokenKey, type, priority, collapse,
@@ -362,10 +373,17 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
         try {
             const due = Object.entries(state.deliveries).filter(([, item]) => item.retry <= now()).slice(0, 30);
             await Promise.all(due.map(async ([key, item]) => {
-                if (item.expires <= now() || !state.pairs[item.pair]) return;
+                if (item.expires <= now() || !canQueue(item.pair, item.device, item.tokenKey, now())) {
+                    delete state.deliveries[key];
+                    return;
+                }
                 if (!permitsNotice(item.device, item.payload.notice)) { delete state.deliveries[key]; return; }
                 const deviceToken = state.devices[item.device]?.push?.[item.tokenKey];
-                if (!deviceToken) { item.retry = now() + 15_000; return; }
+                if (!deviceToken) {
+                    // Registration wakes the delivery immediately. No polling while waiting.
+                    item.retry = state.pairs[item.pair].pairedAt + TOKEN_GRACE;
+                    return;
+                }
                 if (item.type === "background" && !item.payload.notice &&
                     sockets.get(item.device)?.socket.readyState === WebSocket.OPEN) {
                     delete state.deliveries[key];
@@ -381,22 +399,27 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 if (item.type === "background" && !item.payload.notice && message) item.sequence = message.sequence;
                 const payload = pushPayload(item, message);
                 const environment = state.devices[item.device]?.pushEnvironments?.[item.tokenKey];
-                const status = await apns({ ...item, payload, deviceToken, environment }).catch(() => 503);
+                const result = await apns({ ...item, payload, deviceToken, environment }).catch(() => 503);
+                const status = typeof result === "number" ? result : result.status;
+                const rejectedToken = status === 400 && item.tokenKey.startsWith("activity:") &&
+                    ["BadDeviceToken", "DeviceTokenNotForTopic"].includes(result.reason);
+                const expired = status === 410 || rejectedToken;
                 if (item.type === "alert" && aps.alert) usage.alert(status);
                 admin?.record("apns.result", { ...deliveryTasks.get(item), channel: item.type, status, activity: aps.event,
                     notice: payload.notice, elapsed: now() - (item.queuedAt ?? item.retry) });
                 if (logSnapshots) console.info(JSON.stringify({
                     event: "apns.result", type: item.type, sequence: item.sequence, status,
+                    reason: rejectedToken ? result.reason : undefined,
                     inline: !!payload.envelope, notice: payload.notice, activity: aps.event,
                     priority: item.priority, elapsedMs: now() - (item.queuedAt ?? item.retry)
                 }));
                 // A later snapshot may have replaced this pending delivery while HTTP/2 was active.
                 const ended = status === 200 && item.payload.aps.event === "end";
-                if ((status === 410 || ended) && state.devices[item.device]?.push?.[item.tokenKey] === deviceToken
+                if ((expired || ended) && state.devices[item.device]?.push?.[item.tokenKey] === deviceToken
                     && state.devices[item.device]?.pushEnvironments?.[item.tokenKey] === environment) {
                     delete state.devices[item.device].push[item.tokenKey];
                     delete state.devices[item.device].pushEnvironments?.[item.tokenKey];
-                    if (ended && state.pairs[item.pair]) {
+                    if (item.tokenKey.startsWith("activity:") && state.pairs[item.pair]) {
                         delete state.pairs[item.pair].lastStart;
                         delete state.pairs[item.pair].activityBegan;
                     }
@@ -404,7 +427,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 if (state.deliveries[key] !== item) {
                     // An end in flight can invalidate the token selected by a newer update.
                     const pair = state.pairs[item.pair];
-                    if ((ended || status === 410) && item.tokenKey.startsWith("activity:") && pair?.message?.activity && !state.devices[item.device]?.push?.[item.tokenKey]) {
+                    if ((ended || expired) && item.tokenKey.startsWith("activity:") && pair?.message?.activity && !state.devices[item.device]?.push?.[item.tokenKey]) {
                         delete state.deliveries[key];
                         delete pair.lastStart;
                         pushSnapshot(item.pair, pair, null, pair.message.activity, pair.message.id);
@@ -417,7 +440,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 } else {
                     delete state.deliveries[key];
                     const pair = state.pairs[item.pair];
-                    const expiredActivity = status === 410 && item.tokenKey.startsWith("activity:") &&
+                    const expiredActivity = expired && item.tokenKey.startsWith("activity:") &&
                         !state.devices[item.device]?.push?.[item.tokenKey];
                     if (((ended && item.rollover) || expiredActivity) && pair?.message?.activity) {
                         delete pair.lastStart;
@@ -606,9 +629,20 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 else delete actor.pushEnvironments[kind];
                 if (token === null) delete actor.push[kind];
                 else actor.push[kind] = token;
-                if (token) {
-                    for (const item of Object.values(state.deliveries)) {
-                        if (item.device === device && item.tokenKey === kind) item.retry = now();
+                for (const [key, item] of Object.entries(state.deliveries)) {
+                    if (item.device !== device || item.tokenKey !== kind) continue;
+                    if (token) item.retry = now();
+                    else delete state.deliveries[key];
+                }
+                // A late start token may recover a live task, never historical alerts.
+                if (token && kind === "start") {
+                    for (const [id, pair] of Object.entries(state.pairs)) {
+                        const message = pair.message;
+                        if (pair.phone === device && !actor.push[`activity:${id}`] &&
+                            message?.expires > now() + MESSAGE_TTL - TOKEN_GRACE &&
+                            ["running", "waiting_reply", "awaiting_approval"].includes(message.activity?.phase)) {
+                            pushSnapshot(id, pair, null, message.activity, message.id);
+                        }
                     }
                 }
                 // A phone may report its activity token after receiving the most recent snapshot.
@@ -882,6 +916,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
     });
     server.requestTimeout = 30_000;
     server.headersTimeout = 10_000;
+    cleanup();
     const timer = setInterval(() => { usage.flush(); cleanup(); void flushPush(); }, 1000);
     timer.unref();
     const heartbeat = setInterval(() => {

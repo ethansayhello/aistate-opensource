@@ -289,7 +289,8 @@ test("eight-second cold task wakes the phone without an alert and backfills a la
     const data = join(dir, "relay.json");
     const pushes = [];
     let now = Date.now();
-    const options = { file: data, apns: async push => { pushes.push(push); return 200; }, now: () => now };
+    let updateResult = 200;
+    const options = { file: data, apns: async push => { pushes.push(push); return push.payload.aps.event === "update" ? updateResult : 200; }, now: () => now };
     let relay = createRelay(options).listen(0, "127.0.0.1");
     t.after(async () => {
         await new Promise(resolve => relay.close(resolve));
@@ -343,6 +344,29 @@ test("eight-second cold task wakes the phone without an alert and backfills a la
     assert.equal(update.event, "update");
     assert.equal(update["content-state"].revision, now);
     assert.equal(update["content-state"].phase, "completed");
+
+    const tokens = async () => JSON.parse(await readFile(data, "utf8")).devices[phone.device].push;
+    const key = `activity:${pair}`;
+    const original = await tokens();
+    updateResult = {status:400, reason:"BadPriority"};
+    now += 1000;
+    await send("running");
+    assert.deepEqual(await tokens(), original);
+    for (const reason of ["BadDeviceToken", "DeviceTokenNotForTopic"]) {
+        updateResult = {status:400, reason};
+        now += 1000;
+        await send("completed");
+        const current = await tokens();
+        assert.equal(current[key], undefined);
+        assert.equal(current.alert, original.alert);
+        assert.equal(current.start, original.start);
+        updateResult = 200;
+        now += 1000;
+        await send("running");
+        assert.equal(pushes.filter(p => p.type === "liveactivity").at(-1).payload.aps.event, "start");
+        await register(key);
+        assert.ok((await tokens())[key]);
+    }
 });
 
 test("inline payload checks UTF-8 size, sequence and delivery type", async () => {
@@ -684,4 +708,64 @@ test("existing pairs adopt anonymous identities without new conversion events", 
     const reset = createUsage(join(dir,"fresh"),()=>now,state);
     assert.ok(reset.launch("mac",id));
     assert.deepEqual(reset.report().funnel,{launches:1,paired:1,active:0,seconds:0});
+});
+
+test("tokenless queues expire from pairing time and never replay offline notices", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "aistate-queue-"));
+    const file = join(dir, "relay.json");
+    const sent = [];
+    let now = Date.now();
+    let result = 200;
+    const start = () => createRelay({ file, now: () => now, apns: async item => {
+        sent.push(item);
+        return result;
+    }}).listen(0, "127.0.0.1");
+    let relay = start();
+    const stop = () => new Promise(resolve => relay.close(resolve));
+    t.after(async () => { await stop(); await rm(dir, { recursive: true, force: true }); });
+    await once(relay, "listening");
+    async function post(path, actor, body) {
+        const response = await fetch(`http://127.0.0.1:${relay.address().port}/v1/${path}`, {
+            method: path === "push-tokens" ? "PUT" : "POST",
+            headers: actor ? { Authorization: `Bearer ${actor.device}.${actor.token}` } : {},
+            body: JSON.stringify(body)
+        });
+        assert.ok(response.ok, path);
+        return response.json();
+    }
+    const mac = await post("devices", null, { platform: "mac" });
+    const phone = await post("devices", null, { platform: "iphone" });
+    const { pairing: pair } = await post("pairings", mac);
+    await post(`pairings/${pair}/join`, phone, { publicKey: publicKey(), proof: cipher() });
+    await post(`pairings/${pair}/confirm`, mac, { confirmation: cipher() });
+    const queue = async () => Object.values(JSON.parse(await readFile(file, "utf8")).deliveries);
+    const register = (kind, token = opaque()) => post("push-tokens", phone, { kind, token });
+    const notify = () => post("messages", mac, { pair, id: opaque(), sequence: ++now, ct: cipher(),
+        notice: { type: "completed", focus: opaque() } });
+    await notify();
+    assert.equal((await queue()).length, 1);
+    now += 5000;
+    await register("alert");
+    assert.equal(sent.length, 1);
+    await register("alert", null);
+    for (let i = 0; i < 10; i++) await notify();
+    assert.equal((await queue()).length, 10);
+    await stop();
+    now += 120_000;
+    relay = start();
+    await once(relay, "listening");
+    assert.equal((await queue()).length, 0);
+    await notify();
+    await post("messages", mac, { pair, id: opaque(), sequence: ++now, ct: cipher(),
+        activity: {phase: "running", focus: opaque(), running: 1, approvals: 0, started: now, calls: 1, detail: cipher()} });
+    assert.equal((await queue()).length, 0);
+    await register("alert");
+    assert.equal(sent.length, 1);
+    await register("start");
+    assert.equal(sent.at(-1).payload.aps.event, "start");
+    result = 503;
+    await notify();
+    assert.equal((await queue())[0].attempt, 1);
+    await register("alert", null);
+    assert.equal((await queue()).length, 0);
 });

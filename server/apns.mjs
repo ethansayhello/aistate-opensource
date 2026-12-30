@@ -48,9 +48,18 @@ export function createAPNs(env = process.env) {
             let status;
             request.setTimeout(8000, () => request.destroy(new Error("APNs request timed out")));
             request.on("response", headers => { status = headers[":status"]; });
-            request.on("data", () => {});
+            let body = "";
+            request.setEncoding("utf8");
+            request.on("data", chunk => {
+                if (status === 400 && body.length < 1024) body += chunk.slice(0, 1024);
+            });
             request.once("error", reject);
-            request.once("end", () => resolve(status ?? 503));
+            request.once("end", () => {
+                if (status !== 400) return resolve(status ?? 503);
+                let reason;
+                try { reason = JSON.parse(body).reason; } catch { /* Unknown 400: keep token. */ }
+                resolve({ status, reason });
+            });
             request.end(JSON.stringify(payload));
         });
     };
