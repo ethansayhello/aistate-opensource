@@ -76,22 +76,33 @@ pub fn append_with_limit(path: &Path, line: &[u8], max_bytes: u64) -> io::Result
     Ok(true)
 }
 
-/// 文件标识：Unix 上是 inode，Windows 上是创建时间。
-fn file_id(meta: &fs::Metadata) -> u64 {
+/// Use the open segment handle so a concurrent rename cannot change its identity.
+fn file_id(file: &fs::File) -> io::Result<u64> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        meta.ino()
+        Ok(file.metadata()?.ino())
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        meta.creation_time()
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+
+        // Creation times can match across rapid rotations. Both segments live
+        // in the same directory, so the volume-local file index is sufficient.
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file keeps the handle alive and info is writable for the call.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow))
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = meta;
-        0
+        let _ = file;
+        Ok(0)
     }
 }
 
@@ -123,7 +134,9 @@ impl SpoolReader {
     pub fn from_retained(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         let cursor = Cursor {
-            file_id: fs::metadata(rotated_path(&path)).ok().map(|m| file_id(&m)),
+            file_id: fs::File::open(rotated_path(&path))
+                .and_then(|file| file_id(&file))
+                .ok(),
             ..Cursor::default()
         };
         Self { path, cursor }
@@ -137,7 +150,7 @@ impl SpoolReader {
             .and_then(|mut file| {
                 let meta = file.metadata()?;
                 Ok(Cursor {
-                    file_id: Some(file_id(&meta)),
+                    file_id: Some(file_id(&file)?),
                     offset: meta.len(),
                     boundary_digest: boundary_digest(&mut file, meta.len())?,
                 })
@@ -181,7 +194,7 @@ impl SpoolReader {
 
 fn open_if_present(path: &Path) -> io::Result<Option<(u64, fs::File)>> {
     match fs::File::open(path) {
-        Ok(file) => Ok(Some((file_id(&file.metadata()?), file))),
+        Ok(file) => Ok(Some((file_id(&file)?, file))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -282,13 +295,11 @@ mod tests {
             }
         }
         all.extend(r.read_new().unwrap());
-        // 每 3 条读一次，而每 3 条左右轮转一次（40 字节约 3 行），最多丢掉被轮转两次的部分
+        // At most one rotation occurs between reads. No event may be skipped or repeated.
         assert!(rotated_path(&p).exists());
-        assert!(all.len() >= 8, "读到 {} 条", all.len());
-        let nums: Vec<String> = all.iter().map(|l| l[5..9].to_string()).collect();
-        let mut sorted = nums.clone();
-        sorted.sort();
-        assert_eq!(nums, sorted, "顺序不应错乱");
+        let expected: Vec<_> = (0..10).map(|i| format!("{{\"n\":{i:04}}}")).collect();
+        assert_eq!(all, expected);
+        assert!(r.read_new().unwrap().is_empty());
     }
 
     #[test]

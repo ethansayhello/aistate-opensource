@@ -231,7 +231,10 @@ mod tests {
     #[test]
     fn tilde_display() {
         let home = home_dir().unwrap();
-        assert_eq!(display_with_tilde(&home.join(".codex")), "~/.codex");
+        assert_eq!(
+            display_with_tilde(&home.join(".codex")),
+            Path::new("~").join(".codex").to_string_lossy()
+        );
     }
 
     #[test]
