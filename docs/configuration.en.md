@@ -6,7 +6,9 @@ For Mac-only monitoring or the phone demo, skip public deployment. Otherwise [st
 
 ## Local build settings
 
-The [settings reader](../scripts/project_config.py) accepts only the three string keys below in `.env.local.json` at the project root. A same-named environment variable takes precedence. Git ignores this file. Keep passwords, tokens and key material out of it. Store private keys outside the checkout with owner-only access.
+See [first run](quick-start.en.md). The [reader](../scripts/project_config.py) resolves each key in order from the environment, checkout `.env.local.json`, external `../aistate-local/development/.env.local.json`, then defaults. Omit a key to inherit it. Empty strings override lower layers. Use `bash scripts/setup.sh` or `bash scripts/setup.sh --external`. Use an absolute `AISTATE_LOCAL_DIR` outside the checkout to relocate the external files. Existing settings are preserved.
+
+For local Mac signing, set `AISTATE_SIGN_IDENTITY` or store a certificate fingerprint in the project `.env.macos-signing` or external `signing/.env.macos-signing`, in that order. Use mode 700 for private directories and 600 for files. The example below creates an external file. Keep credentials out of both build files.
 
 | Key | Meaning |
 | --- | --- |
@@ -20,13 +22,15 @@ If the file exists, edit it in place. For a new file, replace the example hostna
 (
   umask 077
   set -C
-  cat > .env.local.json <<'JSON'
+  base="${AISTATE_LOCAL_DIR:-$PWD/../aistate-local}"
+  mkdir -p "$base/development" "$base/signing"
+  cat > "$base/development/.env.local.json" <<'JSON'
 {
   "AISTATE_RELAY_HOST": "relay.example.org"
 }
 JSON
 )
-git check-ignore .env.local.json
+python3 scripts/project_config.py >/dev/null
 ```
 
 The server does not load the client's JSON. Set [relay variables](../README.en.md#public-deployment) in a restricted service environment file. Point `APNS_KEY_FILE` to a server-only key or omit it to disable push. Keep administrator accounts with server data. Package reviewed source files only, excluding local settings and Git metadata.

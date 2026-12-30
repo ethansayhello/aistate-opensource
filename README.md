@@ -59,11 +59,13 @@ AIState 通过本机 Hook 跟踪 **Codex、WorkBuddy 和 CodeBuddy** 的任务�
 
 **只在 Mac 上查看任务**，完成本节即可。无需启动中继、配置 APNs 或连接手机。
 
-准备好 Python 3.9+、Git、Rust 稳定版（含 Cargo）和 Xcode。构建脚本使用当前 Mac 的架构，应用最低支持 macOS 13。从 GitHub 的 `aistate-opensource` 仓库页面选择「Code」，复制 HTTPS 地址，填入下方命令。已经下载源码包时，直接在解压后的项目根目录运行构建命令。
+详见[首次运行指南](docs/quick-start.md)。仅使用 Mac 需要 Git、Python 3.9+、Rust 1.85+ 稳定版（含 Cargo）和 Xcode。已有源码可跳过前两条命令。开发中继和模拟器时请安装 Node.js 20+ 和 npm，去掉下方的 `--mac-only`。
 
 ```bash
-git clone "替换为仓库的 HTTPS 地址" aistate-opensource
+git clone https://github.com/ethansayhello/aistate-opensource.git
 cd aistate-opensource
+bash scripts/setup.sh --mac-only
+bash scripts/doctor.sh --mac-only
 bash scripts/build-macos.sh
 ```
 
@@ -131,7 +133,7 @@ flowchart LR
 需要 Python 3 和包含 iOS 18、watchOS 11 或更新 SDK 的 Xcode。真机安装还需 Apple 开发团队、已登记的设备及对应签名权限。
 
 ```bash
-# 真机签名请先在 .env.local.json 设置 AISTATE_APPLE_TEAM，以下前缀替换为自己的值
+# 真机签名请先在 .env.local.json 或外部配置中设置 AISTATE_APPLE_TEAM，以下前缀替换为自己的值
 export AISTATE_BUNDLE_PREFIX="com.example.aistate"
 python3 scripts/generate-apple-project.py
 open target/apple/AIState.xcodeproj
@@ -225,12 +227,13 @@ node server/relay.mjs
 ```bash
 umask 077
 export AISTATE_RELAY_DATA="${AISTATE_RELAY_DATA:-$PWD/target/relay/data.json}"
-mkdir -p "$(dirname "$AISTATE_RELAY_DATA")"
-(set -C; node server/admin.mjs init "${AISTATE_RELAY_DATA}.admin" > "$HOME/admin-activation.txt") &&
+private_dir="${AISTATE_LOCAL_DIR:-$PWD/../aistate-local}/development"
+mkdir -p "$(dirname "$AISTATE_RELAY_DATA")" "$private_dir"
+(set -C; node server/admin.mjs init "${AISTATE_RELAY_DATA}.admin" > "$private_dir/admin-activation.txt") &&
   node server/relay.mjs
 ```
 
-**没有通用的默认用户名或密码。** 访问 [本机管理端](http://127.0.0.1:8787/admin/)。首次登录从受保护的 `~/admin-activation.txt` 读取随机用户名、临时密码和激活码，分别对应 JSON 的 `username`、`password` 和 `code`。请先用密码管理器保存用户名。设置至少 12 个字符的新密码后，删除激活码文件。默认会话最长 8 小时，勾选记住登录状态后可保留 30 天。改密会撤销旧会话。
+**没有通用的默认用户名或密码。** 访问 [本机管理端](http://127.0.0.1:8787/admin/)。首次登录从受保护的 `../aistate-local/development/admin-activation.txt` 读取随机用户名、临时密码和激活码，分别对应 JSON 的 `username`、`password` 和 `code`。请先用密码管理器保存用户名。设置至少 12 个字符的新密码后，删除激活码文件。默认会话最长 8 小时，勾选记住登录状态后可保留 30 天。改密会撤销旧会话。
 
 公网访问应使用 HTTPS，限制允许的 Host，由代理覆盖 `X-Real-IP`。管理端保留最近 500 条内存事件，重启后清空。连接和断开只更新设备在线状态。手表授权记录仅代表已授予读取权限。
 

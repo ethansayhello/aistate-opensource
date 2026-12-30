@@ -23,6 +23,7 @@ xcuserdata/
 .env
 .env.*
 !.env.example
+!/.env.local.example.json
 *.pem
 *.p8
 *.p12
@@ -73,3 +74,15 @@ activation
 .netrc
 id_rsa
 id_ed25519
+
+# Local operations, logs and packaged builds
+/private/
+*.log
+*.dmg
+*.zip
+
+# Never stage a copied local configuration tree
+aistate-local/
+private-values
+legacy-admin-activation.txt
+*.certSigningRequest

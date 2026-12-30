@@ -12,26 +12,27 @@ if [ -d .toolchain ] && ! command -v cargo >/dev/null; then
 fi
 
 # Keep the same designated requirement across local rebuilds. Never source this file.
-identity="${AISTATE_SIGN_IDENTITY:-}"
-if [[ -z "$identity" && -f .env.macos-signing ]]; then
-  identity="$(cat .env.macos-signing)"
-  if [[ ! "$identity" =~ ^[[:xdigit:]]{40}$ ]] || ! security find-identity -v -p codesigning | grep -F " $identity " >/dev/null; then
-    echo "本机签名证书不可用，请检查 .env.macos-signing 或指定 AISTATE_SIGN_IDENTITY。" >&2
+identity=-
+host=""
+if [[ "${AISTATE_DAILY:-}" != 1 || "${AISTATE_DISTRIBUTION:-}" == 1 ]]; then
+  host=$(python3 scripts/project_config.py)
+fi
+if [[ "${1:-}" != "--build-only" || "${AISTATE_DAILY:-}" != 1 ]]; then
+  identity=$(python3 scripts/project_config.py AISTATE_SIGN_IDENTITY)
+  if [[ -n "$identity" && -z "${AISTATE_SIGN_IDENTITY:-}" ]] && ! security find-identity -v -p codesigning | grep -F " $identity " >/dev/null; then
+    echo "Check signing/.env.macos-signing or set AISTATE_SIGN_IDENTITY." >&2
     exit 1
   fi
+  identity="${identity:--}"
 fi
-identity="${identity:--}"
 
 cargo build --workspace --release --locked
 app="$PWD/target/macos/AIState.app"
 if [[ "${1:-}" == "--build-only" && "${AISTATE_DAILY:-}" == "1" ]]; then
   app="$PWD/target/macos/daily/AIState.app"
-  identity=-
 fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp apps/macos/Info.plist "$app/Contents/Info.plist"
-host=$(python3 scripts/project_config.py)
-if [[ "${AISTATE_DAILY:-}" == 1 && "${AISTATE_DISTRIBUTION:-}" != 1 ]]; then host=""; fi
 plutil -insert AIStateRelayHost -string "$host" "$app/Contents/Info.plist"
 cp target/release/aistate target/release/aistate-hook "$app/Contents/MacOS/"
 

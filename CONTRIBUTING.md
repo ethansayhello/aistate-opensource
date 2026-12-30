@@ -6,10 +6,12 @@
 
 ## 本地检查
 
-在项目根目录执行。需要稳定版 Rust 和 rustfmt、Clippy，Node.js 20+、npm 及 Python 3.9+。Apple 平台需要 Xcode 和对应的模拟器运行时。
+在项目根目录执行。需要稳定版 Rust 1.85+ 和 rustfmt、Clippy，Node.js 20+、npm 及 Python 3.9+。Apple 平台需要 Xcode 和对应的模拟器运行时。
 
 ```bash
 npm ci --prefix server --ignore-scripts
+python3 scripts/test-project-config.py
+python3 scripts/test-check-secrets.py
 python3 scripts/check-secrets.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -30,3 +32,11 @@ git diff --check
 ## 提交前
 
 按功能拆分提交，避免夹带批量格式化和无关资源。用 `git diff --cached --stat` 复核新增文件，再逐项检查暂存差异及本次提交历史。Pull Request 说明原因、方案、测试范围和未验证项。界面变更附脱敏截图。涉及安全问题请遵循 [SECURITY.md](SECURITY.md)。
+
+可在本地 `../aistate-local/development/private-values` 中逐行列出需拦截的主机名、团队标识等非公开字符串，请勿写入密码或密钥。检查器按子串匹配，忽略英文大小写。
+
+```bash
+git diff --cached --check
+python3 scripts/check-secrets.py --staged
+python3 scripts/check-secrets.py --history
+```

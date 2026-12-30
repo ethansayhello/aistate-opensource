@@ -6,10 +6,12 @@ This repository covers clients, collectors, relay and the Chinese admin console.
 
 ## Local checks
 
-From the root use stable Rust with rustfmt and Clippy, Node.js 20+, npm and Python 3.9+. Apple development also requires Xcode and the relevant simulator runtimes.
+From the root use stable Rust 1.85+ with rustfmt and Clippy, Node.js 20+, npm and Python 3.9+. Apple development also requires Xcode and the relevant simulator runtimes.
 
 ```bash
 npm ci --prefix server --ignore-scripts
+python3 scripts/test-project-config.py
+python3 scripts/test-check-secrets.py
 python3 scripts/check-secrets.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -30,3 +32,11 @@ Server tests use temporary directories and loopback. Exercise HTTP routes with a
 ## Before submitting
 
 Keep commits focused. Check `git diff --cached --stat`, then review staged changes and outgoing history. Explain motivation, implementation, coverage and untested cases in the pull request. Add regression cases for state transitions and redacted screenshots for UI changes. Exclude build outputs, signing files, account data and real session samples. Follow the [security policy](SECURITY.en.md) for sensitive issues.
+
+Optionally list private hostnames and team identifiers in `../aistate-local/development/private-values`, one per line. Matching uses case-insensitive ASCII substrings. Keep passwords and keys out of this list.
+
+```bash
+git diff --cached --check
+python3 scripts/check-secrets.py --staged
+python3 scripts/check-secrets.py --history
+```

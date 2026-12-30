@@ -35,11 +35,13 @@ The repository includes the clients, collection tools, relay, push gateway and c
 
 ## Quick start
 
-Install Git, Python 3.9+, stable Rust with Cargo and Xcode. The script builds for your Mac's architecture. If you already have the source, run just the last command from the repository root.
+See the [first-run guide](docs/quick-start.en.md) for prerequisites and simulator tests. For Mac only, install Git, Python 3.9+, stable Rust 1.85+ with Cargo and Xcode. Skip the first two commands if you already have the source. For relay and simulator development, install Node.js 20+ and npm, then omit `--mac-only`.
 
 ```bash
 git clone https://github.com/ethansayhello/aistate-opensource.git
 cd aistate-opensource
+bash scripts/setup.sh --mac-only
+bash scripts/doctor.sh --mac-only
 bash scripts/build-macos.sh
 ```
 
@@ -186,8 +188,9 @@ The relay reads the adjacent `.admin` account file at startup. Without it the co
 ```bash
 umask 077
 export AISTATE_RELAY_DATA="${AISTATE_RELAY_DATA:-$PWD/target/relay/data.json}"
-mkdir -p "$(dirname "$AISTATE_RELAY_DATA")"
-(set -C; node server/admin.mjs init "${AISTATE_RELAY_DATA}.admin" > "$HOME/admin-activation.txt") &&
+private_dir="${AISTATE_LOCAL_DIR:-$PWD/../aistate-local}/development"
+mkdir -p "$(dirname "$AISTATE_RELAY_DATA")" "$private_dir"
+(set -C; node server/admin.mjs init "${AISTATE_RELAY_DATA}.admin" > "$private_dir/admin-activation.txt") &&
   node server/relay.mjs
 ```
 

@@ -1,17 +1,37 @@
 """Check source files for common credential leaks. Never print matched values."""
 
 import argparse
+import ipaddress
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from project_config import LOCAL, check_template
+
 PRIVATE_PATH = re.compile(
-    r"(?:^|/)(?:\.env(?:\..*)?|id_(?:rsa|ed25519)|activation|admin-activation\.txt|"
-    r"relay\.json|credentials\.json|\.npmrc|\.netrc|.*\.(?:pem|p8|key|p12|pfx|cer|"
-    r"mobileprovision|provisionprofile|jks|keystore|kdbx|admin|feedback|usage|sqlite3?))$",
+    r"(?:^|/)(?:(?:aistate-local|cer|key|secrets|private|target|assets/app-store|\.toolchain)/.*|\.env(?:\..*)?|id_(?:rsa|ed25519)|private-values|password|activation|(?:legacy-)?admin-activation\.txt|"
+    r"relay\.json|credentials\.json|\.npmrc|\.netrc|.*\.(?:pem|p8|key|p12|pfx|cer|certSigningRequest|"
+    r"mobileprovision|provisionprofile|jks|keystore|kdbx|admin|feedback|usage|sqlite3?|db|env|keychain-db|xcarchive|ipa|dmg|zip|log))$",
     re.I,
 )
+IPV4 = re.compile(rb"(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![\w.])")
+EXAMPLE_NETS = tuple(ipaddress.ip_network(net) for net in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+))
+
+
+def has_deployment_ip(line):
+    for literal in IPV4.findall(line):
+        try:
+            ip = ipaddress.IPv4Address(literal.decode())
+        except ipaddress.AddressValueError:
+            continue
+        if not (ip.is_loopback or ip.is_unspecified or any(ip in net for net in EXAMPLE_NETS)):
+            return True
+    return False
+
+
 RULES = {
     "embedded username": rb"""\busername["']?\s*[:=]\s*["'][a-zA-Z0-9_.@-]+["']""",
     "embedded deployment setting": rb"""\b(?:AISTATE_(?:RELAY_HOST|SSH_USER|APPLE_TEAM|CERT_DOMAIN)|APNS_(?:KEY_ID|TEAM_ID))["']?\s*[:=]\s*["']?(?![\w.-]*example\.(?:org|com|net)\b|192\.0\.2\.)[a-z0-9][a-z0-9_.-]{2,}""",
@@ -28,6 +48,18 @@ PATTERNS = {key: re.compile(pattern, re.I) for key, pattern in RULES.items()}
 
 def git(*args):
     return subprocess.check_output(["git", *args])
+
+
+def index_sources():
+    # Read the index, even when a staged secret has since been edited out on disk.
+    for row in git("ls-files", "--stage", "-z").split(b"\0"):
+        if not row:
+            continue
+        info, path = row.split(b"\t", 1)
+        mode, oid, stage = info.split()
+        if stage != b"0" or mode not in (b"100644", b"100755"):
+            raise SystemExit("Review unresolved files, submodules and symlinks separately")
+        yield path.decode(), "", git("cat-file", "blob", oid)
 
 
 def sources(history):
@@ -50,17 +82,40 @@ def sources(history):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--history", action="store_true", help="Check reachable Git objects")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--staged", action="store_true", help="Check the exact Git index")
+    mode.add_argument("--history", action="store_true", help="Check reachable Git objects")
     args = parser.parse_args()
+    # Keep checking older per-clone lists during migration.
+    local_file = Path(git("rev-parse", "--git-path", "info/private-values").decode().strip())
+    blocked = set()
+    for source in (LOCAL / "development/private-values", local_file):
+        try:
+            values = source.read_bytes()
+        except FileNotFoundError:
+            continue
+        blocked.update(v.strip().lower() for v in values.splitlines() if v.strip())
     count = findings = 0
-    for path, oid, data in sources(args.history):
+    entries = index_sources() if args.staged else sources(args.history)
+    for path, oid, data in entries:
         count += 1
-        if PRIVATE_PATH.search(path) and Path(path).name != ".env.example":
+        if path == ".env.local.example.json":
+            check_template(data)
+        elif PRIVATE_PATH.search(path) and path != ".env.example":
             print(oid, path, "sensitive filename")
             findings += 1
+        if blocked:
+            content = data.lower()
+            if any(v in content or v in path.lower().encode() for v in blocked):
+                print(oid, "private local value detected")
+                findings += 1
+                continue
         if b"\0" in data:
             continue
         for number, line in enumerate(data.splitlines(), 1):
+            if has_deployment_ip(line):
+                print(oid, f"{path}:{number}", "deployment IP")
+                findings += 1
             for name, pattern in PATTERNS.items():
                 if pattern.search(line):
                     print(oid, f"{path}:{number}", name)

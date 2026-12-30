@@ -15,3 +15,9 @@ After changing Mac client code, UI, resources or bundled components, run `bash s
 Server updates target staging by default. Deploy to production only when explicitly requested. Never copy staging data, pairings or admin credentials to production.
 
 Development builds use staging. Daily tests use an isolated local relay. Release builds use production configuration and must exclude simulator pairing files and test keys.
+
+## Public development
+
+- Develop reusable features and fixes here. Maintain public-safe code, tests, examples and bilingual documentation. Keep site code, store submission sources and deployment-specific operations separate.
+- Configure endpoints, team and account identifiers outside source. Only use allowlisted client settings. Keep passwords, private keys, tokens and production data out of Git and client bundles. Use synthetic fixtures and reserved addresses.
+- Review the staged diff and run `python3 scripts/check-secrets.py --staged` before committing. Run `python3 scripts/check-secrets.py --history` before pushing. Inspect binaries, screenshots, authors and messages manually.

@@ -8,6 +8,8 @@ Use this index to find the code behind a feature, the tests that exercise it and
 
 | File | Purpose |
 | --- | --- |
+| [`.env.local.example.json`](../.env.local.example.json) | Blank client settings for new checkouts |
+| [`docs/quick-start.md`](quick-start.md) · [English](quick-start.en.md) | First build and simulator walkthrough |
 | [`.editorconfig`](../.editorconfig) | Editor defaults for whitespace, encoding and line endings |
 | [`.github/workflows/test.yml`](../.github/workflows/test.yml) | Continuous integration jobs and test commands |
 | [`.gitignore`](../.gitignore) | Exclusions for build files, credentials, private state and local tools |
@@ -131,12 +133,16 @@ Use this index to find the code behind a feature, the tests that exercise it and
 | [`scripts/apple-icons.swift`](../scripts/apple-icons.swift) | Generate Apple app icons from branding assets |
 | [`scripts/build-apple.sh`](../scripts/build-apple.sh) | Build phone and watch targets |
 | [`scripts/build-macos.sh`](../scripts/build-macos.sh) | Build and optionally restart the local Mac application |
-| [`scripts/check-secrets.py`](../scripts/check-secrets.py) | Scan the working tree or reachable Git history for common sensitive patterns |
+| [`scripts/check-secrets.py`](../scripts/check-secrets.py) | Scan the working tree, Git index or reachable history for sensitive patterns |
+| [`scripts/test-check-secrets.py`](../scripts/test-check-secrets.py) | Verify staged checks and local exclusions in disposable repositories |
 | [`scripts/daily-ui.sh`](../scripts/daily-ui.sh) | Internal UI runner for the dedicated daily simulator pair |
 | [`scripts/dev-env.sh`](../scripts/dev-env.sh) | Select the checkout-local Rust toolchain |
 | [`scripts/e2e.sh`](../scripts/e2e.sh) | Verify hook installation and configuration restoration end to end |
 | [`scripts/generate-apple-project.py`](../scripts/generate-apple-project.py) | Generate the Xcode project and target settings |
 | [`scripts/probe-staging.sh`](../scripts/probe-staging.sh) | Check staging transport and pairing with temporary devices |
+| [`scripts/test-project-config.py`](../scripts/test-project-config.py) | Check external configuration discovery, signing and isolation with temporary files |
+| [`scripts/setup.sh`](../scripts/setup.sh) | Initialize settings and fetch locked dependencies |
+| [`scripts/doctor.sh`](../scripts/doctor.sh) | Check the toolchain, local settings and optional simulator pair |
 | [`scripts/project_config.py`](../scripts/project_config.py) | Load allowlisted client build settings from JSON or environment |
 | [`scripts/release-macos.sh`](../scripts/release-macos.sh) | Package, sign and notarize the Mac disk image |
 | [`scripts/restart-macos.swift`](../scripts/restart-macos.swift) | Restart the Mac app built from the current checkout |

@@ -6,7 +6,9 @@
 
 ## 本地配置文件
 
-部署参数保存在主项目根目录的 `.env.local.json`，该文件已被 Git 忽略。仅配置实际需要的字段。脚本优先使用同名环境变量，未设置时读取 JSON。不要在此文件写入密码、令牌或密钥正文。私钥文件保存在仓库外，并仅允许所有者读取。
+参阅[首次运行指南](quick-start.md)。[配置读取脚本](../scripts/project_config.py)按字段查找同名环境变量、项目根目录 `.env.local.json`、外部 `../aistate-local/development/.env.local.json` 和默认值。省略字段会继续查找，空字符串会覆盖下层。使用 `bash scripts/setup.sh` 或 `bash scripts/setup.sh --external` 初始化，已有文件会保留。可将 `AISTATE_LOCAL_DIR` 设为仓库外的绝对路径。
+
+Mac 本地签名依次读取 `AISTATE_SIGN_IDENTITY`、项目内 `.env.macos-signing` 和外部 `signing/.env.macos-signing`。签名文件仅写一个证书指纹。私有目录权限设为 700，文件设为 600。下方演示创建外部文件。请勿在构建配置中保存密码、令牌或密钥。
 
 首次配置可在项目根目录执行以下命令。若文件已存在，请直接编辑原文件。示例主机仅用于说明，投入使用前请替换。
 
@@ -14,13 +16,15 @@
 (
   umask 077
   set -C
-  cat > .env.local.json <<'JSON'
+  base="${AISTATE_LOCAL_DIR:-$PWD/../aistate-local}"
+  mkdir -p "$base/development" "$base/signing"
+  cat > "$base/development/.env.local.json" <<'JSON'
 {
   "AISTATE_RELAY_HOST": "relay.example.org"
 }
 JSON
 )
-git check-ignore .env.local.json
+python3 scripts/project_config.py >/dev/null
 ```
 
 服务端独立运行，不读取客户端的 JSON。请通过服务管理器的受限环境文件配置 [中继参数](../README.md#公网部署)。将 `APNS_KEY_FILE` 指向私钥文件。后台账户存储在数据目录中，初始登录凭据单独生成，不能在客户端构建文件中配置。打包时只选取已审核的源码，不要直接压缩整个工作目录。
