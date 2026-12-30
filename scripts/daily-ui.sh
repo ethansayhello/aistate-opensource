@@ -37,7 +37,13 @@ xcodebuild "${args[@]}" -resultBundlePath "$dir/Results.xcresult" test-without-b
 runner=$!
 trap 'kill "$relay" "$runner" 2>/dev/null || true' EXIT
 while kill -0 "$runner" 2>/dev/null; do
-    if grep -Fq "Launch $bundle" "$dir/ui.log"; then
+    # XCTest reinstalls the phone app between cases, removing its Watch companion.
+    # Install only after the paired case has launched the phone app.
+    if awk -v launch="Launch $bundle" '
+        /testPairedSessionOpensAndClearsApproval.*started/ { paired=1 }
+        paired && index($0, launch) { found=1 }
+        END { exit !found }
+    ' "$dir/ui.log"; then
         xcrun simctl install "$watch" "$data/Build/Products/Debug-watchsimulator/AIStateWatch.app"
         SIMCTL_CHILD_AISTATE_WC_ONLY=1 xcrun simctl launch --terminate-running-process "$watch" "$bundle.watchkitapp" "${watchLocale[@]}"
         break

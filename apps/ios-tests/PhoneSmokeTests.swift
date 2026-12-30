@@ -82,6 +82,8 @@ final class PhoneSmokeTests: XCTestCase {
         app.launchArguments += localeArguments
         app.launch()
         XCTAssertTrue(app.navigationBars["AIState"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["mac.download"].firstMatch.waitForExistence(timeout: 5))
+        capture(app, "AIState-mac-download")
         app.buttons[ui("配对电脑", "Pair Mac")].firstMatch.tap()
         XCTAssertTrue(app.navigationBars[ui("配对电脑", "Pair Mac")].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons[ui("扫描二维码", "Scan QR Code")].exists)
@@ -313,6 +315,35 @@ final class PhoneSmokeTests: XCTestCase {
             app.descendants(matching: .any)[ui("24 小时", "24 hr")].firstMatch.tap()
             app.buttons[ui("保存", "Save")].tap()
             XCTAssertTrue(history.waitForExistence(timeout: 5))
+            openSettings()
+            let permission = app.buttons["notifications.permission"]
+            XCTAssertTrue(permission.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            // Only the daily simulator grants notification access at launch.
+            if daily {
+                XCTAssertTrue(permission.label.contains(ui("通知设置", "Notification Settings")))
+                permission.tap()
+                let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+                XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 6))
+                app.activate()
+                XCTAssertTrue(permission.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
+            let unpair = app.buttons[ui("解绑…", "Unpair…")].firstMatch
+            for _ in 0..<3 {
+                if unpair.exists && unpair.isHittable { break }
+                app.swipeUp()
+            }
+            unpair.tap()
+            let dialog = app.alerts.firstMatch
+            guard dialog.waitForExistence(timeout: 5) else { XCTFail("Missing unpair alert"); return }
+            XCTAssertTrue(dialog.staticTexts["QA Mac"].exists)
+            XCTAssertTrue(dialog.buttons[ui("解绑", "Unpair")].exists)
+            XCTAssertEqual(dialog.frame.midX, app.frame.midX, accuracy: 12)
+            XCTAssertEqual(dialog.frame.midY, app.frame.midY, accuracy: app.frame.height * 0.1)
+            capture(app, "AIState-unpair")
+            dialog.buttons[ui("取消", "Cancel")].tap()
+            XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(unpair.exists)
+            app.buttons[ui("保存", "Save")].tap()
             openSettings()
             app.buttons[ui("产品反馈", "Feedback")].tap()
             let submit = app.buttons["feedback.submit." + address]

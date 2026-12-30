@@ -1,7 +1,34 @@
 import SwiftUI
 import VisionKit
+import UserNotifications
 
 private typealias Palette = CompanionStyle
+
+private struct MacDownloadHint: View {
+    private static let page: URL = {
+        if let host = Bundle.main.object(forInfoDictionaryKey: "AIStateDownloadHost") as? String,
+           !host.isEmpty, let url = URL(string: "https://"+host+"/") { return url }
+        return URL(string: "https://github.com/ethansayhello/aistate-opensource/releases/latest")!
+    }()
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(tr("还没安装？在 Mac 上打开以下网址下载客户端。"))
+                .font(.footnote).foregroundStyle(Palette.muted)
+            Link(destination: Self.page) {
+                Label(Self.page.absoluteString.dropFirst(8).trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+                      systemImage: "arrow.up.right.square")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .accessibilityIdentifier("mac.download")
+            .contextMenu {
+                Button(tr("复制下载地址"), systemImage: "doc.on.doc") {
+                    UIPasteboard.general.url = Self.page
+                }
+            }
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }
+}
 
 @main
 struct AIStatePhoneApp: App {
@@ -211,6 +238,7 @@ private struct PhoneHome: View {
                             Text(tr("连接一台电脑")).font(.title2.bold())
                             Text(tr("在 Mac 的「设置」→「设备管理」中点「添加设备」，然后扫描二维码。"))
                                 .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                            MacDownloadHint()
                             Button(tr("配对电脑")) { showPair = true }.buttonStyle(.borderedProminent).controlSize(.large)
                             Button { filter = .all; demo = PhoneDemo() } label: {
                                 Label(tr("体验演示模式"), systemImage: "play.circle")
@@ -428,6 +456,7 @@ private struct SessionDetails: View {
 private struct PhoneSettings: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var model: PhoneModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selected: PairedDevice?
     @State private var feedback = false
 
@@ -457,7 +486,26 @@ private struct PhoneSettings: View {
                     Text(tr("从任务完成时开始计算，仅影响本机的「全部」和「已完成」列表。"))
                 }
                 Section(tr("提醒与隐私")) {
-                    Button(tr("开启通知")) { Task { await model.notifications() } }
+                    Button {
+                        Task { await model.notifications() }
+                    } label: {
+                        HStack {
+                            Text(tr(model.notificationAuthorization == .notDetermined ? "开启通知" : "通知设置"))
+                            Spacer()
+                            if model.requestingNotifications || model.notificationAuthorization == nil {
+                                ProgressView()
+                            } else if let status = model.notificationAuthorization, status != .notDetermined {
+                                Text(tr(status == .denied ? "已关闭" : status == .provisional ? "静默通知" : "已开启"))
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "arrow.up.right")
+                            }
+                        }
+                    }
+                    .disabled(model.requestingNotifications || model.notificationAuthorization == nil)
+                    .accessibilityIdentifier("notifications.permission")
+                    if let error = model.notificationError {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
                     Toggle(tr("显示用户请求和最终回复"), isOn: $model.showPreviews)
                     Text(tr("开启后，任务列表和实时活动优先显示请求，详情显示最终回复。此设置同步到 Apple Watch。关闭后恢复会话标题。"))
                         .font(.caption).foregroundStyle(.secondary)
@@ -484,7 +532,10 @@ private struct PhoneSettings: View {
                     }
                 }
                 Section(tr("设备管理")) {
-                    if model.pairs.isEmpty { Text(tr("尚未配对电脑")).foregroundStyle(Palette.muted) }
+                    if model.pairs.isEmpty {
+                        Text(tr("尚未配对电脑")).foregroundStyle(Palette.muted)
+                        MacDownloadHint()
+                    }
                     ForEach(model.pairs) { pair in
                         HStack {
                             Label(pair.name, systemImage: "laptopcomputer")
@@ -500,12 +551,18 @@ private struct PhoneSettings: View {
             }
             .scrollContentBackground(.hidden).background(Palette.canvas)
             .navigationTitle(tr("设置"))
+            .task(id: scenePhase) {
+                if scenePhase == .active { await model.refreshNotificationAuthorization() }
+            }
             .sheet(isPresented: $feedback) { FeedbackView(peers: model.pairs) }
             .toolbar { Button(tr("保存")) { Task { await model.savePreferences(); dismiss() } } }
-            .confirmationDialog(tr("解绑这台电脑？"), isPresented: Binding(
+            .alert(tr("解绑这台电脑？"), isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }
             ), presenting: selected) { pair in
+                Button(tr("取消"), role: .cancel) {}
                 Button(tr("解绑"), role: .destructive) { model.unlink(pair) }
+            } message: { pair in
+                Text(verbatim: pair.name)
             }
         }
     }
@@ -526,6 +583,7 @@ private struct PairSheet: View {
         NavigationStack {
             Form {
                 BrandHeading(title: tr("连接 Mac"), detail: tr("在 Mac 的 AIState「设置」→「设备管理」中点「添加设备」，扫描二维码或粘贴配对链接。"))
+                if model.pairs.isEmpty && model.code == nil && !model.pairing { MacDownloadHint() }
                 if let code = model.code {
                     Section(tr("核对配对数字")) {
                         Text(code).font(.system(size: 44, weight: .semibold, design: .monospaced))

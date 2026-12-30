@@ -48,6 +48,9 @@ final class PhoneModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var code: String?
     @Published var pairing = false
     @Published var error: String?
+    @Published private(set) var notificationAuthorization: UNAuthorizationStatus?
+    @Published private(set) var requestingNotifications = false
+    @Published var notificationError: String?
     @Published var destination: String?
     @Published var showApprovals = false
     @Published var notificationPreferences: NotificationPreferences =
@@ -206,13 +209,28 @@ final class PhoneModel: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    func refreshNotificationAuthorization() async {
+        notificationAuthorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
     func notifications() async {
-        let center = UNUserNotificationCenter.current()
+        guard !requestingNotifications else { return }
+        requestingNotifications = true
+        defer { requestingNotifications = false }
+        let app = UIApplication.shared
+        if notificationAuthorization != .notDetermined {
+            if notificationAuthorization != .denied { app.registerForRemoteNotifications() }
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString),
+               await app.open(url) { return }
+            notificationError = tr("无法打开通知设置，请在系统设置中查看。")
+            return
+        }
+        notificationError = nil
         do {
-            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-            if granted { UIApplication.shared.registerForRemoteNotifications() }
-            else { self.error = tr("通知权限未开启，可在 iPhone 的系统设置中修改。") }
-        } catch { self.error = error.localizedDescription }
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            if granted { app.registerForRemoteNotifications() }
+        } catch { notificationError = error.localizedDescription }
+        await refreshNotificationAuthorization()
     }
 
     func alertsEnabled(for event: String) -> Bool { !notificationPreferences.silenced.contains(event) }
@@ -931,10 +949,11 @@ final class PhoneDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCe
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        PhoneModel.shared.notificationError = nil
         Task { await PhoneModel.shared.register(token, kind: "alert") }
     }
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        PhoneModel.shared.error = (Language.english ? "Notification registration failed: \(error.localizedDescription)" : "通知注册失败：\(error.localizedDescription)")
+        PhoneModel.shared.notificationError = (Language.english ? "Notification registration failed: \(error.localizedDescription)" : "通知注册失败：\(error.localizedDescription)")
     }
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any])
         async -> UIBackgroundFetchResult {

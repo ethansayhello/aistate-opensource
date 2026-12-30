@@ -176,6 +176,9 @@ for name, (bundle, platform, widget, files) in definitions.items():
     elif widget:
         property_list["NSExtension"] = {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}
     elif ios:
+        download_host = "" if daily else setting("AISTATE_DOWNLOAD_HOST")
+        if download_host:
+            property_list["AIStateDownloadHost"] = download_host
         entitlements["aps-environment"] = os.environ.get("AISTATE_APNS_ENV", "development")
         entitlements["com.apple.developer.usernotifications.time-sensitive"] = True
         property_list.update({

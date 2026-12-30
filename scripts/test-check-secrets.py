@@ -33,6 +33,14 @@ class PublicationChecks(unittest.TestCase):
             self.assertIn("findings", result.stdout)
         return result.stdout
 
+    def test_download_host(self):
+        path = self.root / "build.txt"
+        key = "AISTATE_DOWNLOAD_HOST"
+        path.write_text(key + "=downloads.example.org")
+        self.scan(0)
+        path.write_text(key + "=downloads.private.invalid")
+        self.assertIn("embedded deployment setting", self.scan(1))
+
     def test_index_is_independent_of_worktree(self):
         path = self.root / "config.txt"
         value = "test-" + "value"

@@ -40,6 +40,7 @@ bash scripts/build-macos.sh --build-only
 python3 scripts/generate-apple-project.py
 ```
 
+- iPhone 未配对时默认显示 GitHub 最新发布页。若要改用自己的 Mac 下载页，请在本地 JSON 配置中添加 `"AISTATE_DOWNLOAD_HOST": "downloads.example.org"`，也可以通过同名环境变量设置。App 将打开该主机的 HTTPS 根页面，配对和同步地址保持不变。
 - 主机只填写域名或 IPv4，不含协议、端口、路径和认证信息。构建脚本会把主机写入应用的 Info.plist。任何人都能查看该值。
 - 开发构建默认选择 `test`，对应 `https://relay.example.org/test`。根路径部署要显式选择 `production`。正式 Mac 发布脚本和 Apple Release 使用根路径。未配置主机时客户端默认使用 `http://127.0.0.1:8787`。真机上的回环地址指向设备自身。
 - 可通过本地配置文件保存主机名。切换主机后重新生成工程、构建并重新配对。不要把含有本地配置的 `.git` 目录打包。

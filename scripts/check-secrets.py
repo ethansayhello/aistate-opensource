@@ -34,7 +34,7 @@ def has_deployment_ip(line):
 
 RULES = {
     "embedded username": rb"""\busername["']?\s*[:=]\s*["'][a-zA-Z0-9_.@-]+["']""",
-    "embedded deployment setting": rb"""\b(?:AISTATE_(?:RELAY_HOST|SSH_USER|APPLE_TEAM|CERT_DOMAIN)|APNS_(?:KEY_ID|TEAM_ID))["']?\s*[:=]\s*["']?(?![\w.-]*example\.(?:org|com|net)\b|192\.0\.2\.)[a-z0-9][a-z0-9_.-]{2,}""",
+    "embedded deployment setting": rb"""\b(?:AISTATE_(?:RELAY_HOST|DOWNLOAD_HOST|SSH_USER|APPLE_TEAM|CERT_DOMAIN)|APNS_(?:KEY_ID|TEAM_ID))["']?\s*[:=]\s*["']?(?![\w.-]*example\.(?:org|com|net)\b|192\.0\.2\.)[a-z0-9][a-z0-9_.-]{2,}""",
     "private key": rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
     "access token": rb"\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[\w]{30,}|github_pat_[\w]{30,}|sk-[\w-]{24,}|xox[baprs]-[\w-]{20,})",
     "URL credentials": rb"\w+://[^\s/@:]+:[^\s/@]+@",

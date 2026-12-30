@@ -13,6 +13,7 @@ For local Mac signing, set `AISTATE_SIGN_IDENTITY` or store a certificate finger
 | Key | Meaning |
 | --- | --- |
 | `AISTATE_RELAY_HOST` | Public hostname or IPv4 address, without scheme, port, path or credentials. Anyone can read it in the app's Info.plist |
+| `AISTATE_DOWNLOAD_HOST` | Optional Mac download website for the unpaired iPhone screen. Enter the host only. |
 | `AISTATE_APPLE_TEAM` | Team for Apple project signing and Mac distribution |
 | `AISTATE_NOTARY_PROFILE` | Name of the local Keychain profile for notarization |
 
@@ -45,6 +46,8 @@ export AISTATE_ENV=production
 bash scripts/build-macos.sh --build-only
 python3 scripts/generate-apple-project.py
 ```
+
+The unpaired iPhone app links to the latest GitHub release by default. To offer your own Mac download page, export `AISTATE_DOWNLOAD_HOST=downloads.example.org` before generating the project. The app opens the HTTPS root of that host. Pairing and sync still use the relay host.
 
 | Build | Address with the example host |
 | --- | --- |
