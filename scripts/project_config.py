@@ -12,7 +12,8 @@ if not LOCAL.is_absolute() or LOCAL.resolve().is_relative_to(ROOT):
     raise SystemExit("AISTATE_LOCAL_DIR must be an absolute path outside the checkout")
 CONFIGS = (ROOT / ".env.local.json", LOCAL / "development/.env.local.json")
 SIGNING = (ROOT / ".env.macos-signing", LOCAL / "signing/.env.macos-signing")
-KEYS = ("AISTATE_RELAY_HOST", "AISTATE_APPLE_TEAM", "AISTATE_NOTARY_PROFILE")
+TEMPLATE_KEYS = ("AISTATE_RELAY_HOST", "AISTATE_APPLE_TEAM", "AISTATE_NOTARY_PROFILE")
+KEYS = TEMPLATE_KEYS + ("AISTATE_DOWNLOAD_HOST",)
 
 
 def unique_settings(pairs):
@@ -24,7 +25,7 @@ def unique_settings(pairs):
 
 def check_template(data):
     try:
-        if json.loads(data, object_pairs_hook=unique_settings) == dict.fromkeys(KEYS, ""):
+        if json.loads(data, object_pairs_hook=unique_settings) == dict.fromkeys(TEMPLATE_KEYS, ""):
             return
     except ValueError:
         pass
@@ -45,7 +46,7 @@ def read(path):
 def validate(key, value):
     if not isinstance(value, str) or any(ord(c) < 32 for c in value):
         raise SystemExit(f"Invalid {key}")
-    if key == "AISTATE_RELAY_HOST" and value:
+    if key in ("AISTATE_RELAY_HOST", "AISTATE_DOWNLOAD_HOST") and value:
         if len(value) > 253 or any(
             not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
             for label in value.split(".")

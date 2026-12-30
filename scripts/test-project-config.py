@@ -35,6 +35,13 @@ class ProjectConfigTests(unittest.TestCase):
             self.assertNotIn("private-fixture", result.stderr)
         return result.stdout.strip()
 
+    def test_download_host(self):
+        key = "AISTATE_DOWNLOAD_HOST"
+        self.config.write_text(json.dumps({key: "downloads.example.org"}))
+        self.assertEqual(self.read(key), "downloads.example.org")
+        self.assertEqual(self.read(), "")
+        self.read(key, valid=False, AISTATE_DOWNLOAD_HOST="private-fixture.example.org/path")
+
     def test_priority_by_key(self):
         self.assertEqual(self.read(), "")
         self.assertEqual(self.read("AISTATE_SIGN_IDENTITY"), "")
