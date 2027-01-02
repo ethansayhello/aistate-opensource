@@ -2,7 +2,7 @@
 
 **简体中文** · [English](AGENTS.en.md)
 
-- 修改 Mac 客户端代码、界面、资源或随应用打包的组件后，执行 `bash scripts/build-macos.sh`。构建成功后脚本会正常退出当前工作目录里的 AIState 并启动新版。完成前确认客户端和后台采集已重新运行。
+- 修改 Mac 客户端代码、界面、资源或随应用打包的组件后，执行 `bash scripts/build-macos.sh`。构建成功后脚本会正常退出当前用户正在运行的 AIState（包括其他安装路径） 并启动新版。完成前确认客户端和后台采集已重新运行。
 - CI 或没有桌面会话的构建使用 `bash scripts/build-macos.sh --build-only`。
 
 ## 默认测试流程

@@ -79,7 +79,7 @@ bash scripts/doctor.sh --mac-only
 bash scripts/build-macos.sh
 ```
 
-构建成功后，脚本会启动 `target/macos/AIState.app`。如果该工作目录的旧版正在运行，脚本会先退出旧版。只需构建时加上 `--build-only`。
+构建成功后，脚本会启动 `target/macos/AIState.app`。脚本会先正常退出其他路径下运行的 AIState，包括「应用程序」里的版本。每位用户只运行一个客户端。只需构建时加上 `--build-only`。
 
 1. 点击菜单栏的机器人图标，打开 **连接与设置 → 工具连接 → 添加工具**。
 2. 选择已安装的工具，确认配置目录。添加操作会备份并修改该工具的 Hook 配置。

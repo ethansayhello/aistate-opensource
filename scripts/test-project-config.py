@@ -42,6 +42,17 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertEqual(self.read(), "")
         self.read(key, valid=False, AISTATE_DOWNLOAD_HOST="private-fixture.example.org/path")
 
+    def test_mac_environment(self):
+        key = "AISTATE_MAC_ENV"
+        self.assertEqual(self.read(key), "")
+        self.config.write_text(json.dumps({key: "production", "AISTATE_RELAY_HOST": "relay.example.org"}))
+        self.assertEqual(self.read(key), "production")
+        self.assertEqual(self.read(key, AISTATE_MAC_ENV="test"), "test")
+        (self.repo / self.config.name).write_text(json.dumps({key: "test"}))
+        self.assertEqual(self.read(key), "test")
+        self.assertEqual(self.read(), "relay.example.org")
+        self.read(key, valid=False, AISTATE_MAC_ENV="invalid")
+
     def test_priority_by_key(self):
         self.assertEqual(self.read(), "")
         self.assertEqual(self.read("AISTATE_SIGN_IDENTITY"), "")

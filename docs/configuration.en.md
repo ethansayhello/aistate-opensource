@@ -55,6 +55,8 @@ The unpaired iPhone app links to the latest GitHub release by default. To offer 
 | Development with `AISTATE_ENV=production`, Apple Release and Mac distribution | `https://relay.example.org` |
 | No host configured | `http://127.0.0.1:8787` on the device itself |
 
+Set `"AISTATE_MAC_ENV": "production"` or `"test"` in local JSON to keep Mac rebuilds on the paired phone’s environment. An explicit `AISTATE_ENV` takes precedence. Each environment has separate pairings and delivery queues. This Mac preference does not affect iPhone, Watch, isolated daily runs or distribution builds.
+
 Use environment variables for `AISTATE_ENV` and `AISTATE_BUNDLE_PREFIX`. For hardware builds also set the team and enable the capabilities for each target in your Apple developer account. Regenerate the project, rebuild and pair again after changing hosts. Match the six digits before confirming. Run a non-sensitive task and verify running, waiting for reply and completed states. Use the [isolated suite](../README.en.md#development-and-testing) for routine work.
 
 ## Account migration

@@ -375,7 +375,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var subscription: AnyCancellable?
     private var indicatorState: TaskState?
 
+    // Older installed copies cannot acquire the lock themselves.
+    @objc private func clientLaunched(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              DesktopInstance.isLegacyClient(app) else { return }
+        if !app.terminate() { NSLog("AIState: legacy client declined to quit") }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(clientLaunched(_:)),
+            name: NSWorkspace.didLaunchApplicationNotification, object: nil
+        )
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.setActivationPolicy(.accessory)
         popover.behavior = .transient
@@ -501,6 +512,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 enum AIStateApp {
     @MainActor
     static func main() {
+        // Acquire before creating the delegate, menu item, sync engine or monitor.
+        guard let lock = DesktopInstance.acquire() else { return }
+        defer { close(lock) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

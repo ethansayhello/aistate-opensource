@@ -13,7 +13,7 @@ if not LOCAL.is_absolute() or LOCAL.resolve().is_relative_to(ROOT):
 CONFIGS = (ROOT / ".env.local.json", LOCAL / "development/.env.local.json")
 SIGNING = (ROOT / ".env.macos-signing", LOCAL / "signing/.env.macos-signing")
 TEMPLATE_KEYS = ("AISTATE_RELAY_HOST", "AISTATE_APPLE_TEAM", "AISTATE_NOTARY_PROFILE")
-KEYS = TEMPLATE_KEYS + ("AISTATE_DOWNLOAD_HOST",)
+KEYS = TEMPLATE_KEYS + ("AISTATE_DOWNLOAD_HOST", "AISTATE_MAC_ENV")
 
 
 def unique_settings(pairs):
@@ -52,6 +52,8 @@ def validate(key, value):
             for label in value.split(".")
         ):
             raise SystemExit(f"Invalid host in {key}")
+    if key == "AISTATE_MAC_ENV" and value not in ("", "test", "production"):
+        raise SystemExit("AISTATE_MAC_ENV must be test or production")
     if key == "AISTATE_APPLE_TEAM" and value and not re.fullmatch("[A-Z0-9]{10}", value):
         raise SystemExit("Expected a ten-character Apple team ID")
     return value

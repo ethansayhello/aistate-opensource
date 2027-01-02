@@ -55,7 +55,7 @@ bash scripts/doctor.sh --mac-only
 bash scripts/build-macos.sh
 ```
 
-The script quits any previous build from this checkout and launches `target/macos/AIState.app`. Pass `--build-only` for a headless build. Local monitoring works without a relay, phone or APNs.
+The script asks running AIState clients to quit across installation paths, including Applications, and launches `target/macos/AIState.app`. Pass `--build-only` for a headless build. Local monitoring works without a relay, phone or APNs.
 
 1. Click the robot in the menu bar, open connections and settings, then add an AI tool.
 2. Choose a tool and verify its configuration directory. AIState backs up the configuration before adding hooks.

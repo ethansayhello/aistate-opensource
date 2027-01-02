@@ -26,6 +26,20 @@ if [[ "${1:-}" != "--build-only" || "${AISTATE_DAILY:-}" != 1 ]]; then
   identity="${identity:--}"
 fi
 
+# A normal rebuild must keep the locally selected pairing namespace.
+relay_env="${AISTATE_ENV:-}"
+if [[ "${AISTATE_DAILY:-}" == 1 ]]; then
+  relay_env=production # Daily uses the isolated loopback host. Distribution uses the root URL.
+elif [[ -z "$relay_env" ]]; then
+  relay_env=$(python3 scripts/project_config.py AISTATE_MAC_ENV)
+fi
+case "${relay_env:-test}" in
+  test) environment=AISTATE_STAGING ;;
+  production) environment=PRODUCTION ;;
+  *) echo 'AISTATE_ENV must be test or production' >&2; exit 2 ;;
+esac
+if [[ -z "$host" ]]; then echo "Mac sync: local"; else echo "Mac sync: ${relay_env:-test}"; fi
+
 cargo build --workspace --release --locked
 app="$PWD/target/macos/AIState.app"
 if [[ "${1:-}" == "--build-only" && "${AISTATE_DAILY:-}" == "1" ]]; then
@@ -51,12 +65,6 @@ iconutil -c icns "$iconset" -o "$app/Contents/Resources/AIState.icns"
 
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 arch="$(uname -m)"
-case "${AISTATE_ENV:-test}" in
-  test) environment=AISTATE_STAGING ;;
-  production) environment=PRODUCTION ;;
-  *) echo 'AISTATE_ENV must be test or production' >&2; exit 2 ;;
-esac
-if [[ "${AISTATE_DAILY:-}" == 1 ]]; then environment=PRODUCTION; fi
 xcrun --sdk macosx swiftc -D "$environment" -O -parse-as-library -target "$arch-apple-macosx13.0" \
   -sdk "$sdk" -module-cache-path "$PWD/target/macos/module-cache" \
   apps/shared/Language.swift apps/shared/LanguagePicker.swift apps/shared/SyncProtocol.swift apps/shared/FeedbackView.swift apps/macos/*.swift -o "$app/Contents/MacOS/AIStateDesktop"
@@ -66,11 +74,7 @@ codesign --force --sign "$identity" "$app/Contents/MacOS/aistate"
 codesign --force --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 if [[ "${1:-}" != "--build-only" ]]; then
+  # Stop matching clients across installs only after the new bundle passes verification.
   xcrun swift -module-cache-path "$PWD/target/macos/module-cache" scripts/restart-macos.swift "$app"
-  if [[ -n "${AISTATE_SIM_PAIR_DIR:-}" ]]; then
-    open --env "AISTATE_SIM_PAIR_DIR=$AISTATE_SIM_PAIR_DIR" "$app"
-  else
-    open "$app"
-  fi
 fi
 printf '%s\n' "$app"

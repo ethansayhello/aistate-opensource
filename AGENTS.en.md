@@ -2,7 +2,7 @@
 
 [简体中文](AGENTS.md) · [English README](README.en.md)
 
-After changing Mac client code, UI, resources or bundled components, run `bash scripts/build-macos.sh`. A successful build quits the app from this checkout and launches the updated version. Verify the client and background collector restarted. For CI or a headless session, run `bash scripts/build-macos.sh --build-only`.
+After changing Mac client code, UI, resources or bundled components, run `bash scripts/build-macos.sh`. A successful build quits running AIState instances across installation paths for this user and launches the updated version. Verify the client and background collector restarted. For CI or a headless session, run `bash scripts/build-macos.sh --build-only`.
 
 ## Default testing
 

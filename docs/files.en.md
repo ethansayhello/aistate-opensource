@@ -51,6 +51,7 @@ Use this index to find the code behind a feature, the tests that exercise it and
 | [`apps/macos/Bridge.swift`](../apps/macos/Bridge.swift) | Connect the native Mac UI to the desktop helper |
 | [`apps/macos/Connections.swift`](../apps/macos/Connections.swift) | Manage connected tool instances |
 | [`apps/macos/DesktopFeedbackForm.swift`](../apps/macos/DesktopFeedbackForm.swift) | Collect Mac feedback and optional contact details |
+| [`apps/macos/DesktopInstance.swift`](../apps/macos/DesktopInstance.swift) | Enforce one desktop client per user across installations |
 | [`apps/macos/DesktopStyle.swift`](../apps/macos/DesktopStyle.swift) | Shared styling for Mac windows and controls |
 | [`apps/macos/Info.plist`](../apps/macos/Info.plist) | Mac bundle metadata and application settings |
 | [`apps/macos/StatusPanel.swift`](../apps/macos/StatusPanel.swift) | Render menu bar task cards and collection status |
