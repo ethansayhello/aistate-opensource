@@ -114,7 +114,7 @@ def watch_check():
     receipts = set(re.findall(r"Watch acknowledged snapshot (\d+)", phone))
     multi = set(re.findall(r"WC test applied (\d+) running count=2", watch))
     require(multi & receipts, "缺少手表双任务回执")
-    expected = phases + ["stale", "running", "empty", "running", "empty"]
+    expected = phases + ["running", "interrupted", "stale", "running", "empty", "running", "empty"]
     matched = []
     for seq, state in re.findall(r"WC test applied (\d+) (\w+)", watch):
         if expected and state == expected[0] and seq in receipts:
@@ -131,8 +131,8 @@ def card_check():
     for _, phase in cards:
         if not actual or actual[-1] != phase:
             actual.append(phase)
-    require(actual[:5] == phases, "实际卡片状态 " + str(actual))
-    return "同一卡片 · " + " → ".join(actual)
+    require(actual == phases + ["running"] and states[-1] == "", "实际卡片状态 " + str(actual))
+    return "同一卡片 · " + " → ".join(actual) + " → 中断撤卡"
 
 
 def notification_check():
@@ -175,11 +175,11 @@ def usage_check():
 
 
 def screenshots():
-    for n in range(1, 6):
+    for n in range(1, 8):
         for device in ("phone", "watch"):
             file = out / f"{n}-{device}.png"
             require(file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", file.name)
-    return "10 张 PNG"
+    return "14 张 PNG"
 
 
 def report():
@@ -193,7 +193,7 @@ def report():
         lines.append(f"| {item['name']} | {status} | {item['seconds']} | {item['detail']} |")
     lines += ["", "工具事件使用隔离样例。通知由本地中继通过 simctl 注入。真实 APNs、锁屏调度和手表佩戴分发留给真机验收。",
               "", "[XCTest 结果](Results.xcresult) · [界面日志](ui.log) · [本地中继](relay.log)", ""]
-    for n, phase in enumerate(phases, 1):
+    for n, phase in enumerate(phases + ["running + interrupted", "interrupted"], 1):
         lines.append(f"### {n} · {phase}\n")
         for name in ("phone", "watch"):
             if (out / f"{n}-{name}.png").exists():

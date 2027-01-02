@@ -32,7 +32,7 @@ struct SyncOutbox: Codable {
                 }
                 let start = session.started ?? -1
                 let prompted = turns[id] == start
-                if !prompted || ["completed", "error", "idle", "ended"].contains(session.state) {
+                if !prompted || ["completed", "error", "interrupted", "idle", "ended"].contains(session.state) {
                     turns.removeValue(forKey: id)
                 }
                 guard enabled, !muted.contains(id) else { continue }
@@ -45,7 +45,7 @@ struct SyncOutbox: Codable {
                 case "error", "stale": break
                 default: continue
                 }
-                events.append(SyncNotice(type: session.state, focus: id))
+                events.append(SyncNotice(type: session.state, focus: id, tool: NoticeTool(source: session.tool)))
             }
             promptedTurns = turns
             return events
@@ -69,7 +69,7 @@ struct SyncOutbox: Codable {
                 if !notices.contains(where: { $0.identifier == key }) {
                     notices.append(SyncNotice(type: item.type, focus: item.focus,
                         encryptedPreview: item.encryptedPreview, identifier: key,
-                        createdAt: now, groupCount: item.groupCount))
+                        createdAt: now, groupCount: item.groupCount, tool: item.tool))
                 }
             }
             // Bound the local queue on a disconnected machine.

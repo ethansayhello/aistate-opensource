@@ -9,6 +9,8 @@ struct ActivityCard: View {
     let hidden: Bool
     let expired: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var dimmed
 
     var body: some View {
         Group {
@@ -113,6 +115,44 @@ struct ActivityCard: View {
         }
     }
 
+    // Animate only on snapshot changes, never on elapsed-time ticks.
+    @ViewBuilder private func statusIcon(_ icon: String, phase: String) -> some View {
+        let size: CGFloat = compact ? 10 : 13
+        let motion = !expired && !reduceMotion && !dimmed
+        let revision = state.revision ?? Int64(state.calls)
+        let reply = phase == "waiting_reply"
+        let pulse = phase == "awaiting_approval" || phase == "error"
+        let animate = motion && (reply || pulse || phase == "completed")
+        // Keep the animation transaction alive when a waveform changes to an SF Symbol.
+        ZStack {
+            if phase == "running" && !expired {
+                HStack(spacing: size / 12) {
+                    ForEach(0..<5, id: \.self) { index in
+                        let height: CGFloat = [0.36, 0.72, 1, 0.6, 0.32][index]
+                        ZStack {
+                            Capsule()
+                                .frame(width: size * 0.13, height: size * height)
+                                .id(motion ? revision : 0)
+                                .transition(.asymmetric(insertion: .scale(scale: 0.25), removal: .identity))
+                        }
+                        .animation(motion ? .easeInOut(duration: 0.32).repeatCount(5, autoreverses: true)
+                            .delay(Double(index) * 0.08) : nil, value: revision)
+                    }
+                }
+                .transition(.identity)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: size * 0.9, weight: .bold))
+                    .id(icon)
+                    .transition(animate ? .asymmetric(
+                        insertion: reply ? .offset(y: -4) : .scale(scale: 0.65).combined(with: .opacity),
+                        removal: .identity) : .identity)
+            }
+        }
+        .animation(animate ? (pulse ? .easeInOut(duration: 0.33).repeatCount(3, autoreverses: true)
+            : .bouncy(duration: 0.75, extraBounce: 0.25)) : nil, value: phase)
+    }
+
     private func badge(_ phase: String, summary: Bool = false) -> some View {
         let dark = scheme == .dark
         let (icon, tint): (String, Color) = switch expired ? "expired" : phase {
@@ -125,7 +165,9 @@ struct ActivityCard: View {
         }
         let label = expired ? tr("状态待刷新") : phase == "waiting_reply" ? tr("待回复") : SyncUI.label(phase)
         return HStack(spacing: 3) {
-            if !compact { Image(systemName: icon).font(.system(size: 10, weight: .bold)) }
+            statusIcon(icon, phase: phase)
+                .frame(width: compact ? 10 : 13, height: compact ? 10 : 13)
+                .accessibilityHidden(true)
             Text(label)
             if summary && !expired && (!compact || phase == "running") && state.running > (phase == "running" ? 1 : 0) {
                 Text(phase == "running" ? "×\(state.running)" :

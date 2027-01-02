@@ -37,6 +37,7 @@ func tr(_ text: String) -> String {
     case "全部": return "All"
     case "运行中": return "Running"
     case "已完成": return "Completed"
+    case "已中断": return "Interrupted"
     case "任务概览": return "Tasks"
     case "本地示例 · 不会同步或推送": return "Local demo · No sync or notifications"
     case "云端同步正常": return "Cloud sync active"

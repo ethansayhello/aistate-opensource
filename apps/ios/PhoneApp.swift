@@ -55,7 +55,7 @@ struct AIStatePhoneApp: App {
                 .onOpenURL { url in
                     Task { @MainActor in
                         if url.host == "pair" { model.pair(url.absoluteString) }
-                        else if url.host == "session" { model.follow(url.pathComponents.last) }
+                        else if url.host == "session" { model.follow(url.pathComponents.last, activity: true) }
                     }
                 }
         }
@@ -305,7 +305,9 @@ private struct PhoneHome: View {
                     if let session = sessions.first(where: { $0.id == id }) {
                         SessionDetails(showPreviews: demo != nil || model.showPreviews, session: session, preview: preview(session), isDemo: demo != nil)
                     } else {
-                        ContentUnavailableView(tr("会话已结束或尚未同步"), systemImage: "clock")
+                        Color.clear.onAppear {
+                            if path.last == .session(id) { path = []; filter = .all }
+                        }
                     }
                 }
             }
@@ -319,8 +321,12 @@ private struct PhoneHome: View {
         .onChange(of: model.pairs.isEmpty) { _, empty in
             if !empty && demo != nil { exitDemo() }
         }
-        .onChange(of: model.destination) { _, id in
-            if let id { path = [.session(id)]; model.destination = nil }
+        .onChange(of: model.destination, initial: true) { _, target in
+            guard let target else { return }
+            exitDemo()
+            filter = .all
+            path = target.filter { id in sessions.contains { $0.id == id } }.map(Route.session)
+            model.destination = nil
         }
         .onChange(of: model.showApprovals) { _, show in
             if show { path = [.approvals]; model.showApprovals = false }
@@ -427,7 +433,7 @@ private struct SessionDetails: View {
                 if let started = session.started {
                     LabeledContent(tr("开始时间")) { Text(SyncUI.date(started), style: .time) }
                     LabeledContent(tr("用时")) {
-                        if ["completed", "error"].contains(session.state) {
+                        if ["completed", "error", "interrupted"].contains(session.state) {
                             Text(Duration.milliseconds(max(0, session.updated - started)).formatted(.time(pattern: .hourMinuteSecond)))
                         } else { Text(SyncUI.date(started), style: .timer) }
                     }
@@ -548,6 +554,9 @@ private struct PhoneSettings: View {
                     Text(tr("配对电脑后，Apple Watch 会自动同步任务。打开手表上的 AIState 查看详情，或在智能叠放中查看实时活动。"))
                         .font(.footnote)
                 }
+                AppVersionLabel()
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
             }
             .scrollContentBackground(.hidden).background(Palette.canvas)
             .navigationTitle(tr("设置"))

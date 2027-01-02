@@ -9,7 +9,7 @@ extension TaskState {
         case .error: .red
         case .running: .blue
         case .completed: .green
-        case .stale, .idle: .secondary
+        case .stale, .idle, .interrupted: .secondary
         }
     }
 }

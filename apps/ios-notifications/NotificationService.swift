@@ -1,5 +1,22 @@
 import Foundation
+import UIKit
 import UserNotifications
+
+enum ToolNotification {
+    static func decorate(_ original: UNNotificationContent) -> UNNotificationContent {
+        guard let tool = NoticeTool(source: original.userInfo["tool"] as? String),
+              let content = original.mutableCopy() as? UNMutableNotificationContent else { return original }
+        content.title = tool.rawValue
+        guard content.attachments.isEmpty, let data = UIImage(named: tool.rawValue)?.pngData() else { return content }
+        // The OS moves a successful attachment into its notification store.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        do {
+            try data.write(to: file, options: .atomic)
+            content.attachments = [try UNNotificationAttachment(identifier: "tool", url: file)]
+        } catch { try? FileManager.default.removeItem(at: file) }
+        return content
+    }
+}
 
 final class NotificationService: UNNotificationServiceExtension {
     private let lock = NSLock()
@@ -10,8 +27,9 @@ final class NotificationService: UNNotificationServiceExtension {
                              withContentHandler handler: @escaping (UNNotificationContent) -> Void) {
         let received = SyncUI.now
         let info = request.content.userInfo
+        let decorated = ToolNotification.decorate(request.content)
         lock.lock()
-        completion = { handler(request.content) }
+        completion = { handler(decorated) }
         work = Task {
             defer { finish() }
             await ReplyNotifications.clearPrevious(for: info)

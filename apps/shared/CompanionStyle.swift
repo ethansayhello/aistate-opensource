@@ -11,8 +11,9 @@ enum CompanionStyle {
 
     static func appearance(_ state: String) -> (icon: String, tint: Color) {
         switch state {
-        case "running": ("bolt.fill", Color(rgb: 0x1867CE))
+        case "running": ("waveform", Color(rgb: 0x1867CE))
         case "completed": ("checkmark", green)
+        case "interrupted": ("stop.fill", muted)
         case "awaiting_approval": ("exclamationmark", Color(rgb: 0xA75809))
         case "waiting_reply": ("ellipsis.bubble.fill", Color(rgb: 0x8840B1))
         case "error": ("xmark", Color(rgb: 0xBF373F))
@@ -38,12 +39,42 @@ struct RobotMark: View {
     }
 }
 
+// Only app task rows and details use a continuous timeline. WidgetKit uses snapshot transitions.
+struct TaskPhaseIcon: View {
+    let state: String
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var dimmed
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 15
+
+    var body: some View {
+        Group {
+            if state == "running" && scenePhase == .active && !reduceMotion && !dimmed {
+                TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+                    let time = context.date.timeIntervalSinceReferenceDate
+                    HStack(spacing: size * 0.075) {
+                        ForEach(0..<5, id: \.self) { bar in
+                            let angle = time * 7 - Double(bar) * 1.3
+                            let level = 0.61 + 0.30 * sin(angle) + 0.09 * sin(angle * 1.7)
+                            Capsule().frame(width: size * 0.14, height: size * CGFloat(level))
+                        }
+                    }
+                }
+                .frame(width: size, height: size)
+            } else {
+                Image(systemName: CompanionStyle.appearance(state).icon).font(.caption2.bold())
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct PhaseLabel: View {
     let state: String
     var body: some View {
         let style = CompanionStyle.appearance(state)
         HStack(spacing: 5) {
-            Image(systemName: style.icon).font(.caption2.bold()).accessibilityHidden(true)
+            TaskPhaseIcon(state: state)
             Text(SyncUI.label(state))
         }
         .font(.caption.weight(.semibold))

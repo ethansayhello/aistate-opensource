@@ -114,6 +114,12 @@ def exercise(root):
         assert hidden["sessions"][0]["approval"]["files"] == []
         assert hidden["sessions"][0]["approval"]["summary"] is None
         assert "private prompt" not in json.dumps(hidden)
+        emit("Interrupt")
+        interrupted = wait_until(lambda d: any(s["state"] == "interrupted" for s in d["sessions"]))
+        assert interrupted["sessions"][0]["label"] == "已中断"
+        assert not interrupted["sessions"][0]["approval"]
+        emit("UserPromptSubmit", prompt="resume")
+        wait_until(lambda d: any(s["state"] == "running" for s in d["sessions"]))
         emit("Stop")
         wait_until(lambda d: any(s["state"] == "completed" for s in d["sessions"]))
         assert instance()["status"] == "verified"

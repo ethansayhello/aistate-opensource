@@ -184,13 +184,18 @@ final class PhoneSmokeTests: XCTestCase {
                     tool: session.tool, project: session.project, action: nil)
                 detail = try SyncCrypto.seal(content, master: key, purpose: "activity", binding: "\(link.id)|\(focus)")
             }
+            if daily && index == 10 {
+                sessions.append(SyncedSession(id: "workbuddy-session-qa", instance: nil, tool: "WorkBuddy",
+                    project: "WorkBuddy QA", state: "interrupted", started: started, updated: sequence,
+                    calls: 1, lastTool: nil, approval: nil, timeline: []))
+            }
             let snapshot = Snapshot(version: 1, computer: "QA Mac", sentAt: sequence, sessions: sessions,
                                     completedHistory: index == 9 ? [older, newer, middle] : nil)
             let ct = try SyncCrypto.seal(snapshot, master: key, purpose: "snapshot", binding: binding)
-            let activity = daily && index <= 3 ? ActivityState(phase: phase, focus: focus,
+            let activity = daily && (index <= 3 || index >= 10) ? ActivityState(phase: SyncedSession.activityFocus(in: sessions)?.relayPhase ?? "idle", focus: focus,
                 running: sessions.filter { $0.state == "running" }.count, approvals: approval == nil ? 0 : 1,
-                started: started, calls: 2, detail: detail, finished: phase == "completed" ? sequence : nil) : nil
-            let events = daily && index <= 3 ? peer.taskEvents(sessions, previous: previous,
+                started: started, calls: 2, detail: detail, finished: session.isLive ? nil : sequence) : nil
+            let events = daily && (index <= 3 || index >= 10) ? peer.taskEvents(sessions, previous: previous,
                 muted: [], enabled: true, minimumMs: 60_000) : []
             previous = sessions
             let envelope = SendEnvelope(pair: link.id, id: id, sequence: sequence, ct: ct,
@@ -266,6 +271,26 @@ final class PhoneSmokeTests: XCTestCase {
         try await waitForWatch()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if daily {
+            // Wait for the watchOS completion banner to clear before capturing the interrupted rows.
+            try await Task.sleep(for: .seconds(12))
+            try await send("running", 10)
+            let interrupted = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", ui("已中断", "Interrupted"))).firstMatch
+            XCTAssertTrue(interrupted.waitForExistence(timeout: 6))
+            XCTAssertTrue(row.exists)
+            try await waitForWatch()
+            try await send("interrupted", 11)
+            XCTAssertTrue(app.staticTexts["WorkBuddy QA"].waitForNonExistence(timeout: 6))
+            XCTAssertTrue(interrupted.waitForExistence(timeout: 6))
+            try await waitForWatch()
+            try await Task.sleep(for: .seconds(5))
+            row.tap()
+            XCTAssertTrue(detail.waitForExistence(timeout: 5))
+            app.open(try XCTUnwrap(URL(string: "aistate://session/expired-task")))
+            XCTAssertTrue(detail.waitForNonExistence(timeout: 6))
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["tasks.all"].exists)
+        }
         // Cross the stale deadline without another relay event, then revive the same ID.
         try await send("stale", 4, updated: SyncUI.now - 40 * 60_000 + 9_000)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", ui("可能已停止", "Possibly stopped")))
@@ -343,6 +368,15 @@ final class PhoneSmokeTests: XCTestCase {
             dialog.buttons[ui("取消", "Cancel")].tap()
             XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
             XCTAssertTrue(unpair.exists)
+            let version = app.staticTexts["app.version"]
+            for _ in 0..<3 {
+                if version.exists && version.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(version.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(version.label.hasPrefix(ui("版本 ", "Version ")))
+            XCTAssertFalse(version.label.contains("–"))
+            capture(app, "AIState-version")
             app.buttons[ui("保存", "Save")].tap()
             openSettings()
             app.buttons[ui("产品反馈", "Feedback")].tap()

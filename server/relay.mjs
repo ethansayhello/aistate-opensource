@@ -23,6 +23,7 @@ const matchesToken = (expected, token) => timingSafeEqual(Buffer.from(expected, 
 const id = () => randomBytes(18).toString("base64url");
 const digest = value => createHash("sha256").update(value).digest("hex");
 const phases = new Set(["running", "awaiting_approval", "waiting_reply", "error", "stale", "completed", "idle"]);
+const noticeTools = new Map(["Codex", "WorkBuddy", "CodeBuddy"].map(name => [name.toLowerCase(), name]));
 const notices = new Set(["approval", "resolved", "reply_resolved", "completed", "error", "waiting_reply", "stale"]);
 const validId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{12,64}$/.test(value);
 const validCiphertext = (value, max) =>
@@ -281,7 +282,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
             const isApproval = notice.type === "approval";
             if (!permitsNotice(phone, notice.type)) return;
             const alert = {
-                title: "AIState",
+                title: notice.tool ?? "AIState",
                 body: (english ? {
                     approval: notice.groupCount ? `Pending approvals: ${notice.groupCount}` : "Approval required on your Mac",
                     completed: "Task completed", error: "Task failed",
@@ -303,6 +304,7 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 : isApproval || isResolved ? notice.focus : notice.identifier ?? notice.focus;
             queuePush(pairId, phone, "alert", isResolved ? "background" : "alert", isResolved ? 5 : 10,
                 `notice-${collapse}`, { aps, machine, focus: notice.focus, notice: notice.type, revision: pair.sequence,
+                    ...(notice.tool && !isResolved ? { tool: notice.tool } : {}),
                     ...(notice.groupCount ? { groupCount: notice.groupCount } : {}),
                     ...(isApproval && notice.encryptedPreview ? { preview: notice.encryptedPreview } : {}) },
                 { expires: notice.createdAt ? Math.min(now() + MESSAGE_TTL, notice.createdAt + MESSAGE_TTL) : undefined });
@@ -329,8 +331,11 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
             delete state.deliveries[digest(`${phone}:activity-${machine}`).slice(0, 48)];
             return;
         }
-        if (!active) pair.endAt ??= now() + REUSE_WINDOW;
-        const closing = !active && pair.endAt <= now();
+        // An empty or interrupted snapshot has no card to reuse. Normal completions retain their grace period.
+        const idle = activity.phase === "idle";
+        if (idle) delete pair.endAt;
+        else if (!active) pair.endAt ??= now() + REUSE_WINDOW;
+        const closing = idle || (!active && pair.endAt <= now());
         const rollover = active && hasUpdateToken && pair.activityBegan && now() - pair.activityBegan >= ACTIVITY_LIFETIME;
         const critical = closing || rollover || !pair.lastActivity || pair.lastActivity.phase !== activity.phase
             || pair.lastActivity.running !== activity.running || pair.lastActivity.approvals !== activity.approvals
@@ -709,7 +714,8 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                 if (input.sequence <= pair.sequence) return reply(200, { ok: true, sequence: pair.sequence });
                 const notice = notices.has(input.notice?.type) && validId(input.notice?.focus)
                     ? { type: input.notice.type, focus: input.notice.focus } : null;
-                if (admin) pairTasks.set(pair, readTasks(input.tasks));
+                const tasks = readTasks(input.tasks);
+                if (admin) pairTasks.set(pair, tasks);
                 const activity = sanitizedActivity(input.activity);
                 const previous = pair.message?.activity;
                 const transition = activity && (!previous || previous.phase !== activity.phase
@@ -741,7 +747,9 @@ export function createRelay({ file, apns = null, now = Date.now, trustProxy = fa
                     if (createdAt + MESSAGE_TTL <= now()) continue;
                     const groupCount = Number.isInteger(item.groupCount) && item.groupCount > 3 && item.groupCount <= 40
                         ? item.groupCount : null;
-                    if (pushSnapshot(input.pair, pair, { type: item.type, focus: item.focus, identifier, createdAt, groupCount,
+                    const source = item.tool ?? tasks.get(item.focus)?.tool;
+                    const tool = typeof source === "string" ? noticeTools.get(source.toLowerCase()) : undefined;
+                    if (pushSnapshot(input.pair, pair, { type: item.type, focus: item.focus, identifier, createdAt, groupCount, tool,
                         encryptedPreview: validCiphertext(item.encryptedPreview, 3000) ? item.encryptedPreview : null
                     }, null, input.id)) {
                         notified = true;

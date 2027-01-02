@@ -159,8 +159,8 @@ for name, (bundle, platform, widget, files) in definitions.items():
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleName": "$(PRODUCT_NAME)",
         "CFBundlePackageType": "XPC!" if widget else "APPL",
-        "CFBundleShortVersionString": "1.0",
-        "CFBundleVersion": "2",
+        "CFBundleShortVersionString": "1.0.1",
+        "CFBundleVersion": "8",
         "AIStateAppGroup": group,
         "CFBundleLocalizations": ["zh-Hans", "en"],
     }
@@ -188,10 +188,15 @@ for name, (bundle, platform, widget, files) in definitions.items():
             "UIBackgroundModes": ["remote-notification"],
             "UIApplicationSupportsIndirectInputEvents": True,
             "UILaunchScreen": {},
+            "UISupportedInterfaceOrientations~ipad": [
+                "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+                "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight",
+            ],
             "CFBundleURLTypes": [{"CFBundleURLName": phone, "CFBundleURLSchemes": ["aistate"]}],
         })
     else:
-        property_list.update({"WKApplication": True, "WKCompanionAppBundleIdentifier": phone})
+        property_list.update({"WKApplication": True, "WKCompanionAppBundleIdentifier": phone,
+                              "CFBundleURLTypes": [{"CFBundleURLName": bundle, "CFBundleURLSchemes": ["aistate"]}]})
     sdk = "iphoneos" if ios else "watchos"
     settings = {
         "PRODUCT_NAME": name,
@@ -202,7 +207,7 @@ for name, (bundle, platform, widget, files) in definitions.items():
         "DEVELOPMENT_TEAM": "" if daily else setting("AISTATE_APPLE_TEAM"),
         "SDKROOT": sdk,
         "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator" if ios else "watchos watchsimulator",
-        "TARGETED_DEVICE_FAMILY": "1" if ios else "4",
+        "TARGETED_DEVICE_FAMILY": "1,2" if ios else "4",
         "IPHONEOS_DEPLOYMENT_TARGET" if ios else "WATCHOS_DEPLOYMENT_TARGET": "18.0" if ios else "11.0",
         "SWIFT_VERSION": "5.0",
         "SKIP_INSTALL": "YES" if widget or not ios else "NO",
@@ -259,7 +264,7 @@ test_configs = configurations(test_name, {
     "SDKROOT": "iphoneos",
     "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
     "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
-    "TARGETED_DEVICE_FAMILY": "1",
+    "TARGETED_DEVICE_FAMILY": "1,2",
     "SWIFT_VERSION": "5.0",
 })
 target_ids[test_name] = add("PBXNativeTarget", test_name, name=test_name, productName=test_name,

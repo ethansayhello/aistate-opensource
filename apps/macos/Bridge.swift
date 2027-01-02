@@ -76,13 +76,14 @@ struct SetupStep: Decodable, Sendable {
 }
 
 enum TaskState: String, Decodable, Sendable {
-    case idle, running, completed, error, stale
+    case idle, running, interrupted, completed, error, stale
     case awaitingApproval = "awaiting_approval"
     case waitingReply = "waiting_reply"
 
     var symbol: String {
         switch self {
         case .idle: "circle"
+        case .interrupted: "stop.circle.fill"
         case .running: "bolt.circle.fill"
         case .awaitingApproval: "exclamationmark.circle.fill"
         case .waitingReply: "bubble.left.fill"

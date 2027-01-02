@@ -24,6 +24,7 @@ pub enum SessionState {
     /// AI 在对话中提问，等待用户回复（界面显示“等待你的回复”）
     WaitingReply,
     Completed,
+    Interrupted,
     Error,
     Stale,
     Ended,
@@ -33,6 +34,7 @@ impl SessionState {
     pub fn label_zh(self) -> &'static str {
         match self {
             SessionState::Idle => "空闲",
+            SessionState::Interrupted => "已中断",
             SessionState::Running => "运行中",
             SessionState::AwaitingApproval => "待确认",
             SessionState::WaitingReply => "等待你的回复",
@@ -255,11 +257,19 @@ impl Tracker {
             pending: None,
             question_pending: false,
         });
-        // A delayed Stop from an older Codex turn must not dismiss a new question.
-        if session.question_pending
-            && rec.source == "codex"
-            && rec.event == "Stop"
+        // A delayed terminal hook must not dismiss a newer Codex turn.
+        if rec.source == "codex"
+            && matches!(rec.event.as_str(), "Stop" | "Interrupt")
             && matches!((&session.prompt_turn_id, &rec.turn_id), (Some(current), Some(ended)) if current != ended)
+        {
+            return changes;
+        }
+        // A cancelled tool can finish after the interrupt. A new prompt or
+        // a different turn can still resume the same desktop conversation.
+        if session.state == SessionState::Interrupted
+            && rec.source == "codex"
+            && std != StdKind::PromptSubmitted
+            && matches!((&session.prompt_turn_id, &rec.turn_id), (Some(a), Some(b)) if a == b)
         {
             return changes;
         }
@@ -276,7 +286,10 @@ impl Tracker {
         // Opening or closing the container is not a new turn. Preserve the
         // terminal result and its original visibility deadline across tools.
         if matches!(std, StdKind::SessionStarted | StdKind::SessionEnded)
-            && matches!(before, SessionState::Completed | SessionState::Error)
+            && matches!(
+                before,
+                SessionState::Completed | SessionState::Error | SessionState::Interrupted
+            )
         {
             return changes;
         }
@@ -313,6 +326,7 @@ impl Tracker {
                 if matches!(
                     s.state,
                     SessionState::Completed
+                        | SessionState::Interrupted
                         | SessionState::Idle
                         | SessionState::Ended
                         | SessionState::Error
@@ -436,7 +450,7 @@ impl Tracker {
                 }
             }
             StdKind::Interrupted => {
-                session.state = SessionState::Idle;
+                session.state = SessionState::Interrupted;
                 session.turn_started_at = None;
                 session.question_pending = false;
             }
@@ -755,7 +769,7 @@ mod tests {
         for (reason, expected) in [
             (None, SessionState::Completed),
             (Some("failed"), SessionState::Error),
-            (Some("cancelled"), SessionState::Idle),
+            (Some("cancelled"), SessionState::Interrupted),
         ] {
             let mut t = Tracker::default();
             let mut prompt = rec("UserPromptSubmit", 100);
@@ -895,6 +909,23 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_turn_ignores_late_hooks_without_blocking_the_next_prompt() {
+        let mut t = Tracker::default();
+        let event = |name, ts, turn: &str| HookRecord {
+            turn_id: Some(turn.into()),
+            ..rec(name, ts)
+        };
+        t.apply(&event("UserPromptSubmit", 10, "first"));
+        t.apply(&event("Interrupt", 20, "first"));
+        assert!(t.apply(&event("PostToolUse", 21, "first")).is_empty());
+        assert!(t.apply(&event("Stop", 22, "first")).is_empty());
+        assert_eq!(t.get(&key()).unwrap().state, SessionState::Interrupted);
+        t.apply(&event("UserPromptSubmit", 30, "second"));
+        assert!(t.apply(&event("Interrupt", 31, "first")).is_empty());
+        assert_eq!(t.get(&key()).unwrap().state, SessionState::Running);
+    }
+
+    #[test]
     fn approval_closed_by_interrupt() {
         let mut t = Tracker::default();
         t.apply(&rec("PermissionRequest", 10));
@@ -906,7 +937,11 @@ mod tests {
                 ..
             }
         )));
-        assert_eq!(t.get(&key()).unwrap().state, SessionState::Idle);
+        assert_eq!(t.get(&key()).unwrap().state, SessionState::Interrupted);
+        t.apply(&rec("SessionEnd", 21));
+        assert_eq!(t.get(&key()).unwrap().state, SessionState::Interrupted);
+        t.apply(&rec("UserPromptSubmit", 30));
+        assert_eq!(t.get(&key()).unwrap().state, SessionState::Running);
     }
 
     #[test]

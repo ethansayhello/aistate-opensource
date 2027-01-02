@@ -51,14 +51,14 @@ while kill -0 "$runner" 2>/dev/null; do
     sleep .5
 done
 count=0
-states=(unused "running count=2" "awaiting_approval count=1" "waiting_reply count=1" "running count=1" "completed count=1")
+states=(unused "running count=2" "awaiting_approval count=1" "waiting_reply count=1" "running count=1" "completed count=1" "running count=2" "interrupted count=1")
 while kill -0 "$runner" 2>/dev/null; do
     n=$(grep -c '"event":"snapshot.accepted"' "$dir/relay.log" || true)
-    if (( n > count && n <= 5 )); then
+    if (( n > count && n <= 7 )); then
         count=$n
         # On a cold boot, native WatchConnectivity can trail the phone by several seconds.
         # Check state and count so the first running snapshot cannot satisfy the second.
-        if (( count == 4 )); then sleep 3.4; else sleep 2; fi
+        if (( count == 7 )); then sleep 6; elif (( count == 4 )); then sleep 3.4; else sleep 2; fi
         xcrun simctl io "$phone" screenshot "$dir/$count-phone.png"
         for _ in {1..8}; do
             if xcrun simctl spawn "$watch" log show --start "$start" --predicate \

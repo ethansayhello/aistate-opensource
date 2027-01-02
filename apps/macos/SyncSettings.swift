@@ -76,7 +76,7 @@ final class DesktopSync: ObservableObject {
                                         purpose: "desktop", binding: "\(identity.device)|\(sequence)")
                                     let latest = sessions.max { $0.updated < $1.updated }
                                     let tools = toolSummaries
-                                    let frame = DesktopFrame(tasks: sessions.map(AdminTask.init), tools: tools, sequence: sequence, ct: ct, phase: latest?.state ?? "idle",
+                                    let frame = DesktopFrame(tasks: sessions.map(AdminTask.init), tools: tools, sequence: sequence, ct: ct, phase: latest?.relayPhase ?? "idle",
                                         running: sessions.filter { $0.state == "running" }.count)
                                     try await socket.send(.data(SyncCodec.encode(frame)))
                                     guard try await receiveSequence(socket) == sequence else {
@@ -226,7 +226,7 @@ final class DesktopSync: ObservableObject {
         toolSummaries = tools.prefix(40).map { instance in
             let tasks = visible.filter { $0.instanceId == instance.id }
             return ToolSummary(tool: instance.tool, group: instance.enabled ? instance.group.rawValue : "disabled",
-                               phase: tasks.first?.state.rawValue ?? "idle",
+                               phase: tasks.first.map { $0.state == .interrupted ? "idle" : $0.state.rawValue } ?? "idle",
                                running: tasks.filter { $0.state.rawValue == "running" }.count,
                                updated: tasks.map(\.lastEventAtMs).max())
         }
@@ -508,16 +508,30 @@ final class DesktopSync: ObservableObject {
                                       minimumMs: Int64(completionSeconds) * 1000)
         let requiresSequence = local.latest.map { $0.sequence <= local.acknowledged && !local.notices.isEmpty } ?? true
         if same && !refreshDue && approvals.isEmpty && events.isEmpty && !requiresSequence { return }
-        local.append(approvals + events, at: snapshot.sentAt)
+        // Capture the source before queuing. The session may be gone when a retry is delivered.
+        var tools = [String: NoticeTool]()
+        for (item, source) in zip(sessions, latest) {
+            tools[item.id] = NoticeTool(source: source.source ?? item.tool)
+        }
+        let pending = (approvals + events).map { notice in
+            var result = notice
+            if let count = notice.groupCount, notice.type == "approval" {
+                let sources = sessions.filter { $0.approval != nil && !muted.contains($0.id) }.compactMap { tools[$0.id] }
+                result.tool = sources.count == count && Set(sources).count == 1 ? sources.first : nil
+            } else if !["resolved", "reply_resolved"].contains(notice.type) {
+                result.tool = tools[notice.focus]
+            }
+            return result
+        }
+        local.append(pending, at: snapshot.sentAt)
         var next = outbox
         let sequence = max(SyncUI.now, outbox.highWater + 1)
         next.highWater = sequence
         let message = UUID().uuidString.lowercased()
         let binding = "\(peer.id)|\(message)|\(sequence)"
         let sealed = try SyncCrypto.seal(snapshot, master: peer.key, purpose: "snapshot", binding: binding)
-        let live = sessions.filter { ["running", "awaiting_approval", "waiting_reply"].contains($0.state) }
-        let important = live.first
-            ?? sessions.first { $0.state != "idle" }
+        let live = sessions.filter(\.isLive)
+        let important = SyncedSession.activityFocus(in: sessions)
         let focus = important?.id ?? SyncCrypto.opaque(peer.id + "|idle")
         let names = Dictionary(uniqueKeysWithValues: zip(sessions, latest).compactMap { item, source -> (String, String)? in
             guard let name = source.sessionTitle, name != source.project else { return nil }
@@ -555,8 +569,8 @@ final class DesktopSync: ObservableObject {
                                      action: session.approval?.action?.excerpt(32))
             return try seal()
         }
-        let active = sessions.contains { ["running", "awaiting_approval", "waiting_reply"].contains($0.state) }
-        let activity = ActivityState(phase: important?.state ?? "idle", focus: focus,
+        let active = !live.isEmpty
+        let activity = ActivityState(phase: important?.relayPhase ?? "idle", focus: focus,
             running: sessions.count(where: { $0.state == "running" }),
             approvals: sessions.count(where: { $0.approval != nil }),
             started: important?.started, calls: important?.calls ?? 0,

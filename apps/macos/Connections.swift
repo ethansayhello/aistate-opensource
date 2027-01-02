@@ -84,6 +84,7 @@ struct ConnectionsView: View {
             navigation(tr("设置"), icon: "gearshape", active: settings) { settings = true }
             Spacer()
             navigation(tr("产品反馈"), icon: "bubble.left.and.text.bubble.right", active: false) { feedback = true }
+            AppVersionLabel().padding(.horizontal, 12)
         }
         .padding(18)
         .frame(width: 184)

@@ -51,7 +51,7 @@ final class PhoneModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var notificationAuthorization: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
     @Published var notificationError: String?
-    @Published var destination: String?
+    @Published var destination: [String]?
     @Published var showApprovals = false
     @Published var notificationPreferences: NotificationPreferences =
         (try? SyncCodec.decode(NotificationPreferences.self,
@@ -699,7 +699,7 @@ final class PhoneModel: NSObject, ObservableObject, WCSessionDelegate {
         let content = ActivityContent(state: state, staleDate: .now.addingTimeInterval(live ? 1800 : 300))
         if let current {
             track(current)
-            if !live, SyncUI.now - (state.finished ?? received.snapshot.sentAt) >= 300_000 {
+            if !live, state.phase == "idle" || SyncUI.now - (state.finished ?? received.snapshot.sentAt) >= 300_000 {
                 await current.end(content, dismissalPolicy: .immediate)
                 return
             }
@@ -927,9 +927,10 @@ final class PhoneModel: NSObject, ObservableObject, WCSessionDelegate {
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 
-    func follow(_ id: String?, grouped: Bool = false) {
+    func follow(_ id: String?, grouped: Bool = false, activity: Bool = false) {
         if grouped { showApprovals = true }
-        else { destination = id }
+        else if activity { destination = SyncedSession.activityPath(id, in: visibleSessions) }
+        else { destination = id.map { [$0] } ?? [] }
         Task { _ = await refreshInBackground() }
     }
 }

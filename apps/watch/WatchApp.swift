@@ -266,16 +266,58 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 }
 
+private struct WatchLanguageButton: View {
+    @Binding var choice: String
+    @State private var choosing = false
+
+    private var current: String {
+        switch choice {
+        case "zh": return "简体中文"
+        case "en": return "English"
+        default: return tr("跟随系统")
+        }
+    }
+
+    var body: some View {
+        Button { choosing = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "globe")
+                Text(verbatim: current).lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Palette.blue)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Palette.blue.opacity(0.09), in: Capsule())
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TaskButtonStyle())
+        .accessibilityIdentifier("settings.language")
+        .accessibilityLabel(tr("语言"))
+        .accessibilityValue(current)
+        .confirmationDialog(tr("语言"), isPresented: $choosing, titleVisibility: .visible) {
+            Button(tr("跟随系统")) { choice = "auto" }
+            Button("简体中文") { choice = "zh" }
+            Button("English") { choice = "en" }
+            Button(tr("取消"), role: .cancel) {}
+        }
+        .onChange(of: choice) { _, _ in WidgetCenter.shared.reloadAllTimelines() }
+    }
+}
+
 @main
 struct AIStateWatchApp: App {
     @AppStorage(Language.key, store: Language.defaults) private var language = "auto"
     @WKApplicationDelegateAdaptor(WatchNotifications.self) private var delegate
     @StateObject private var model = WatchModel.shared
+    @State private var taskPath = [String]()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
+            NavigationStack(path: $taskPath) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 5) {
@@ -297,21 +339,25 @@ struct AIStateWatchApp: App {
                             let sessions = model.visibleSessions[computer.machine] ?? []
                             if sessions.isEmpty { Text(tr("暂无任务")).font(.caption).padding(8) }
                             ForEach(sessions) { session in
-                                NavigationLink {
-                                    WatchDetail(model: model, machine: computer.machine, id: session.id)
-                                } label: {
+                                NavigationLink(value: session.id) {
                                     WatchTaskRow(session: session, preview: model.preview(session, for: computer.machine))
                                 }.buttonStyle(TaskButtonStyle())
                             }
                         }
-                        LanguagePicker()
-                            .font(.caption)
-                            .tint(Palette.blue)
-                            .buttonStyle(.borderedProminent)
+                        WatchLanguageButton(choice: $language)
+                        AppVersionLabel()
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(Palette.muted)
                     }.padding(.horizontal, 7).padding(.bottom, 14)
                 }
                 .foregroundStyle(Palette.ink)
                 .background(WatchCanvas())
+                .navigationDestination(for: String.self) { id in
+                    if let machine = model.visibleSessions.first(where: { $0.value.contains { $0.id == id } })?.key {
+                        WatchDetail(model: model, machine: machine, id: id)
+                    } else { Color.clear.onAppear { taskPath = [] } }
+                }
                 .refreshable { await model.refresh() }
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     model.configureUsage()
@@ -323,6 +369,10 @@ struct AIStateWatchApp: App {
                     await model.refresh()
                 }
             }
+            .onOpenURL { url in
+                guard url.host == "session", let id = url.pathComponents.last else { return }
+                taskPath = SyncedSession.activityPath(id, in: model.visibleSessions)
+            }
             .id(language)
             .environment(\.locale, Language.locale(language))
         }
@@ -333,33 +383,64 @@ struct AIStateWatchApp: App {
     }
 }
 
-final class TaskNotificationController: WKUserNotificationHostingController<Text> {
-    private var message = ""
+struct ToolNoticeView: View {
+    let tool: NoticeTool?
+    let kind: String
+    var fallback = ""
+
+    private var status: (String, String, Color) {
+        switch kind {
+        case "completed": ("checkmark.circle.fill", tr("任务已完成"), .mint)
+        case "error": ("xmark.circle.fill", tr("任务遇到错误"), .red)
+        case "waiting_reply": ("bubble.left.fill", tr("任务在等待你的回复"), .cyan)
+        case "approval": ("exclamationmark.circle.fill", tr("待确认"), .orange)
+        case "stale": ("clock.fill", tr("任务可能已停止"), .orange)
+        default: ("bell.fill", fallback, .secondary)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let tool {
+                HStack(spacing: 7) {
+                    Image(tool.rawValue).resizable().scaledToFit()
+                        .frame(width: 32, height: 32).accessibilityHidden(true)
+                    Text(tool.rawValue).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: status.0).foregroundStyle(status.2).accessibilityHidden(true)
+                Text(status.1).fixedSize(horizontal: false, vertical: true)
+            }.font(.subheadline.weight(.semibold))
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+final class TaskNotificationController: WKUserNotificationHostingController<ToolNoticeView> {
+    private var viewContent = ToolNoticeView(tool: nil, kind: "")
     override class var isInteractive: Bool { false }
-    override var body: Text { Text(message) }
+    override var body: ToolNoticeView { viewContent }
     override func didReceive(_ notification: UNNotification) {
         let content = notification.request.content
-        switch content.userInfo["notice"] as? String {
-        case "completed": message = tr("任务已完成")
-        case "error": message = tr("任务遇到错误")
-        case "waiting_reply": message = tr("任务在等待你的回复")
-        case "stale": message = tr("任务可能已停止")
-        default: message = content.body
-        }
+        viewContent = ToolNoticeView(tool: NoticeTool(source: content.userInfo["tool"] as? String),
+                                     kind: content.userInfo["notice"] as? String ?? "", fallback: content.body)
         WatchModel.shared.consumeNotification(content.userInfo)
     }
 }
 
 final class ApprovalNotificationController: WKUserNotificationHostingController<ApprovalLongLook> {
+    private var tool: NoticeTool?
     private var preview: WatchApprovalPreview?
     private var groupCount: Int?
     override class var isInteractive: Bool { false }
 
-    override var body: ApprovalLongLook { ApprovalLongLook(preview: preview, groupCount: groupCount) }
+    override var body: ApprovalLongLook { ApprovalLongLook(tool: tool, preview: preview, groupCount: groupCount) }
 
     override func didReceive(_ notification: UNNotification) {
         let info = notification.request.content.userInfo
         WatchModel.shared.consumeNotification(info)
+        tool = NoticeTool(source: info["tool"] as? String)
+        preview = nil
         groupCount = info["groupCount"] as? Int
         guard let machine = info["machine"] as? String, let focus = info["focus"] as? String,
               let encrypted = info["preview"] as? String,
@@ -371,17 +452,20 @@ final class ApprovalNotificationController: WKUserNotificationHostingController<
 }
 
 struct ApprovalLongLook: View {
+    let tool: NoticeTool?
     let preview: WatchApprovalPreview?
     let groupCount: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            ToolNoticeView(tool: tool ?? NoticeTool(source: preview?.tool), kind: "approval")
             if let count = groupCount, count > 3 { Text((Language.english ? "Pending approvals: \(count)" : "\(count) 个操作待确认")).font(.headline) }
             if let preview {
-                Text(preview.project ?? preview.tool).font(.headline)
-                Text(preview.tool).font(.caption).foregroundStyle(.secondary)
-                Text(preview.approval.action.map(tr) ?? tr("待确认"))
-                    .foregroundStyle(preview.approval.destructive ? Color.red : Color.orange)
+                if let project = preview.project { Text(project).font(.headline) }
+                if NoticeTool(source: preview.tool) == nil { Text(preview.tool).font(.caption).foregroundStyle(.secondary) }
+                if let action = preview.approval.action {
+                    Text(tr(action)).foregroundStyle(preview.approval.destructive ? Color.red : Color.orange)
+                }
                 if let summary = preview.approval.summary { Text(approvalText(summary)).font(.caption) }
                 ForEach(Array(preview.approval.files.enumerated()), id: \.offset) { _, file in
                     Text(file).font(.caption2)
@@ -421,7 +505,7 @@ private struct WatchTaskRow: View {
         let phase = Palette.appearance(session.state)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Image(systemName: phase.icon).font(.caption2.bold())
+                TaskPhaseIcon(state: session.state)
                 Text(session.label).font(.caption2.bold())
                     .minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
@@ -435,13 +519,14 @@ private struct WatchTaskRow: View {
 }
 
 private struct WatchDetail: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var model: WatchModel
     let machine: String
     let id: String
     var body: some View {
         if let item = model.visibleSessions[machine]?.first(where: { $0.id == id }) {
             WatchContent(preview: model.preview(item, for: machine), session: item)
-        } else { Text(tr("任务已结束")) }
+        } else { Color.clear.onAppear { dismiss() } }
     }
 }
 

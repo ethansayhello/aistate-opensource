@@ -110,7 +110,7 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
     const activity = { phase: "awaiting_approval", focus, running: 1, approvals: 1, started: now, calls: 4, detail: cipher() };
     const message = {
         pair, id: opaque(), sequence: now, ct, activity: { ...activity, project: "should not persist" },
-        approvalNotices: [{ type: "approval", focus, encryptedPreview: preview }]
+        approvalNotices: [{ type: "approval", focus, tool: "CodeBuddy", encryptedPreview: preview }]
     };
     const wake = request("inbox?wait=1", "GET", phone);
     const onStream = once(browser, "message");
@@ -129,6 +129,8 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
     assert.equal(pushes.find(push => push.payload.notice === "approval").environment, "production");
     assert.equal(pushes.find(push => push.type === "liveactivity").environment, undefined);
     const initial = pushes.find(push => push.payload.notice === "approval").payload;
+    assert.equal(initial.tool, "CodeBuddy");
+    assert.equal(initial.aps.alert.title, "CodeBuddy");
     assert.equal(initial.preview, preview);
     assert.equal(initial.envelope.ct, ct);
     assert.equal(pushes.filter(push => push.type === "background").length, 0);
@@ -150,7 +152,7 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
         activity: { ...activity, phase: "completed", approvals: 0 },
         approvalNotices: [{ type: "resolved", focus },
             { type: "approval", focus: groupedID, groupCount: 4, identifier: opaque() }],
-        taskNotices: [{ type: "completed", focus, identifier: noticeID, createdAt: now }]
+        taskNotices: [{ type: "completed", focus, tool: "Codex", identifier: noticeID, createdAt: now }]
     };
     await request("messages", "POST", mac, completed);
     await request("messages", "POST", mac, message); // An older snapshot cannot roll the state back.
@@ -169,6 +171,7 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
     }
     assert.equal(pushes.filter(push => push.payload.notice === "completed").length, 1);
     const completion = pushes.find(push => push.payload.notice === "completed").payload.aps;
+    assert.equal(completion.alert.title, "Codex");
     assert.equal(completion["interruption-level"], "active");
     assert.equal(completion["mutable-content"], 1);
     assert.ok(!("sound" in completion));
@@ -179,13 +182,15 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
     for (const type of ["waiting_reply", "reply_resolved"]) {
         await request("messages", "POST", mac, {
             ...replay, id: opaque(), sequence: ++sequence,
-            taskNotices: [{ type, focus, identifier: opaque(), createdAt: now }]
+            taskNotices: [{ type, focus, tool: "WorkBuddy", identifier: opaque(), createdAt: now }]
         });
         const find = () => pushes.find(push => push.payload.notice === type);
         for (let n = 0; n < 40 && !find(); n++) await new Promise(resolve => setTimeout(resolve, 15));
         assert.equal(find().payload.revision, sequence);
         replies.push(find());
     }
+    assert.equal(replies[0].payload.aps.alert.title, "WorkBuddy");
+    assert.equal(replies[1].payload.tool, undefined);
     assert.equal(replies[0].collapse, replies[1].collapse);
     assert.equal(replies[1].type, "background");
     assert.deepEqual(replies[1].payload.aps, { "content-available": 1 });
@@ -195,13 +200,14 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
         const index = pushes.length;
         await request("messages", "POST", mac, {
             ...replay, id: opaque(), sequence: ++sequence,
-            taskNotices: [{ type: "error", focus, identifier: opaque(), createdAt: now }]
+            taskNotices: [{ type: "error", focus, tool: sound ? "codex" : "Private alias", identifier: opaque(), createdAt: now }]
         });
         const findAlert = () => pushes.slice(index).find(push => push.payload.notice === "error");
         for (let attempt = 0; attempt < 30 && !findAlert(); attempt++) {
             await new Promise(resolve => setTimeout(resolve, 15));
         }
         const { aps } = findAlert().payload;
+        assert.equal(aps.alert.title, sound ? "Codex" : "AIState");
         assert.equal(aps.alert.body, sound ? "Task failed" : "任务遇到错误");
         if (sound) assert.equal(aps.sound, "default");
         else assert.ok(!("sound" in aps));
@@ -274,6 +280,10 @@ test("pairing, WebSocket and offline state, mocked APNs, diagnostics and revocat
     await request("push-tokens", "PUT", phone, { kind: `activity:${pair}`, token: randomBytes(32).toString("hex") });
     assert.equal(events.at(-1).event, "update");
     assert.equal(events.at(-1)["content-state"].phase, "completed");
+    await sendPhase("running");
+    await sendPhase("idle");
+    assert.equal(events.at(-1).event, "end");
+    assert.ok(events.at(-1)["dismissal-date"] < now / 1000);
     now += 86_400_001;
     assert.deepEqual((await request("inbox", "GET", phone)).messages, []);
     await request(`peers/${pair}`, "DELETE", phone);

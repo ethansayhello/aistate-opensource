@@ -35,6 +35,8 @@ enum SyncProbe {
         precondition(transition("running", "completed").isEmpty)
         precondition(transition("running", "waiting_reply") == ["waiting_reply"])
         peer = try SyncCodec.decode(SyncOutbox.Peer.self, SyncCodec.encode(peer))
+        precondition(peer.notices.first?.tool == .codex)
+        precondition(NoticeTool(source: "Private alias") == nil)
         precondition(transition("waiting_reply", "running") == ["reply_resolved"])
         precondition(peer.notices.map(\.type) == ["reply_resolved"])
         precondition(transition("running", "completed") == ["completed"])
@@ -42,7 +44,7 @@ enum SyncProbe {
         precondition(transition("running", "completed").isEmpty)
         precondition(transition("running", "waiting_reply") == ["waiting_reply"])
         precondition(transition("waiting_reply", "completed", enabled: false) == ["reply_resolved"])
-        for (state, threshold, minutes) in [("completed", nil, 5), ("error", nil, 30),
+        for (state, threshold, minutes) in [("completed", nil, 5), ("interrupted", nil, 5), ("error", nil, 30),
                                             ("stale", nil, 40), ("stale", 2, 12), ("stale", 1440, 1450)] {
             let record = session(state, threshold: threshold)
             let decoded = try SyncCodec.decode(SyncedSession.self, SyncCodec.encode(record))
@@ -51,6 +53,15 @@ enum SyncProbe {
             precondition(!decoded.isVisible(at: end))
             precondition(!decoded.isVisible(at: end + 1))
         }
+        precondition(transition("waiting_reply", "interrupted") == ["reply_resolved"])
+        precondition(transition("running", "interrupted").isEmpty)
+        precondition(SyncedSession.activityFocus(in: [session("interrupted"), session("running")])?.state == "running")
+        precondition(SyncedSession.activityFocus(in: [session("interrupted")])?.relayPhase == "idle")
+        for state in ["interrupted", "idle"] {
+            precondition(SyncedSession.activityPath("same-task", in: ["mac": [session(state)]]).isEmpty)
+        }
+        precondition(SyncedSession.activityPath("missing", in: ["mac": [session("running")]]).isEmpty)
+        precondition(SyncedSession.activityPath("same-task", in: ["mac": [session("running")]]) == ["same-task"])
         precondition(!session("idle").isVisible(at: start))
         for state in ["running", "awaiting_approval", "waiting_reply"] {
             precondition(session(state).isVisible(at: start + 7 * 86_400_000))

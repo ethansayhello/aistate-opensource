@@ -314,6 +314,7 @@ fn session_data(paths: &Paths, watcher: &Watcher, mut snapshot: Value) -> Value 
                 "project": session.project,
                 "state": match session.state {
                     SessionState::Idle => "idle",
+                    SessionState::Interrupted => "interrupted",
                     SessionState::Running => "running",
                     SessionState::AwaitingApproval => "awaiting_approval",
                     SessionState::WaitingReply => "waiting_reply",

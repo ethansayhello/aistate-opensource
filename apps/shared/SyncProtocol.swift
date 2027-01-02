@@ -461,6 +461,25 @@ struct LinkDiagnostic: Codable, Sendable, Identifiable {
 struct LinkProbe: Codable, Sendable, Equatable { let nonce: String }
 
 // Bounded management metadata, separate from the encrypted task body.
+// Older relays reject unknown phases. Keep the precise result inside the encrypted snapshot.
+extension SyncedSession {
+    var relayPhase: String { state == "interrupted" ? "idle" : state }
+    var isLive: Bool { ["running", "waiting_reply", "awaiting_approval"].contains(state) }
+
+    static func activityFocus(in sessions: [SyncedSession]) -> SyncedSession? {
+        // The UI groups tasks by tool. Its first row may be an older completion.
+        sessions.first(where: \.isLive) ?? sessions.filter { $0.state != "idle" }.max { $0.updated < $1.updated }
+    }
+
+    // A missing, interrupted or expired target should open the task list.
+    static func activityPath(_ id: String?, in visible: [String: [SyncedSession]]) -> [String] {
+        guard let id, visible.values.joined().contains(where: {
+            $0.id == id && $0.state != "interrupted" && $0.isVisible(at: SyncUI.now)
+        }) else { return [] }
+        return [id]
+    }
+}
+
 struct AdminTask: Codable, Sendable {
     let focus: String
     let tool: String
@@ -473,7 +492,7 @@ struct AdminTask: Codable, Sendable {
         focus = session.id
         tool = session.tool.lowercased()
         title = String((session.project ?? session.tool).prefix(96))
-        phase = session.state
+        phase = session.relayPhase
         calls = session.calls
     }
 }
@@ -490,7 +509,22 @@ struct SendEnvelope: Codable, Sendable {
     var taskNotices: [SyncNotice]? = nil
 }
 
+// Never put a custom display name, path or project in the notification payload.
+enum NoticeTool: String, Codable, Sendable {
+    case codex = "Codex", workBuddy = "WorkBuddy", codeBuddy = "CodeBuddy"
+
+    init?(source: String?) {
+        switch source?.lowercased() {
+        case "codex": self = .codex
+        case "workbuddy": self = .workBuddy
+        case "codebuddy": self = .codeBuddy
+        default: return nil
+        }
+    }
+}
+
 struct SyncNotice: Codable, Sendable {
+    var tool: NoticeTool?
     let type: String
     let focus: String
     let encryptedPreview: String?
@@ -499,7 +533,8 @@ struct SyncNotice: Codable, Sendable {
     let groupCount: Int?
 
     init(type: String, focus: String, encryptedPreview: String? = nil, identifier: String? = nil,
-         createdAt: Int64? = nil, groupCount: Int? = nil) {
+         createdAt: Int64? = nil, groupCount: Int? = nil, tool: NoticeTool? = nil) {
+        self.tool = tool
         self.type = type
         self.focus = focus
         self.encryptedPreview = encryptedPreview
@@ -552,7 +587,7 @@ enum TaskVisibility {
         let minutes: Int
         switch state {
         case "idle": return .min
-        case "completed": minutes = 5
+        case "completed", "interrupted": minutes = 5
         case "error": minutes = 30
         case "stale": minutes = min(1440, max(1, staleAfterMinutes)) + 10
         default: return nil
@@ -731,6 +766,7 @@ enum SyncUI {
         case "awaiting_approval": tr("待确认")
         case "waiting_reply": tr("等待你的回复")
         case "completed": tr("已完成")
+        case "interrupted": tr("已中断")
         case "error": tr("出错")
         case "stale": tr("可能已停止")
         default: tr("空闲")
